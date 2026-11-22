@@ -16,6 +16,20 @@
     }
   ],
   "paths": {
+    "/api": {
+      "get": {
+        "operationId": "getApiRoot",
+        "tags": ["Health"],
+        "summary": "Buka URL publik microservice",
+        "description": "Gateway meneruskan request ini ke endpoint kesehatan PocketBase.",
+        "security": [],
+        "responses": {
+          "200": {
+            "$ref": "#/paths/~1api~1health/get/responses/200"
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "getHealth",

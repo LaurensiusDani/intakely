@@ -2,6 +2,7 @@
 
 Intakely adalah aplikasi Android untuk mencatat makanan, kalori, protein, dan air saat bulking, cutting, atau maintenance. Proyek Tugas 2 TST/PWAM kelompok **JensenHuang (K01)**.
 
+- [URL microservice](https://jensenhuang.stei.fun/api)
 - [Uji kesehatan API publik](https://jensenhuang.stei.fun/api/health)
 - [Dokumentasi backend Tugas 2 (PDF)](README.pdf)
 - [Kontrak API (OpenAPI 3.1)](docs/openapi.json)
@@ -38,12 +39,15 @@ curl -fsS http://127.0.0.1/api/health
 
 Skrip build mengunduh ZIP PocketBase di host, memverifikasi SHA-256, lalu membangun image secara offline. Rebuild saat Dockerfile, hook, atau migrasi berubah. Volume data tetap dipakai ketika kontainer dibuat ulang.
 
+Jika yang berubah hanya `backend/nginx.conf`, salin file itu ke STB dan jalankan `sudo docker compose up -d --no-build --no-deps --force-recreate gateway` dari direktori proyek.
+
 ## Verifikasi
 
 ```sh
 npm run lint
 npm run typecheck
 npm test
+curl -fsS https://jensenhuang.stei.fun/api
 curl -fsS https://jensenhuang.stei.fun/api/health
 ```
 
