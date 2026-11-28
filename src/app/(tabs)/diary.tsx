@@ -165,36 +165,59 @@ export default function DiaryScreen() {
   const selectedTarget = targetResult?.day === day ? targetResult : undefined;
   const target = selectedTarget?.target;
   const protein = dailyProtein(dayItems, target?.proteinGrams ?? null);
-  const proteinRecorded = diaryNumber.format(protein.recordedGrams);
-  let proteinValue = `${proteinRecorded} g recorded`;
-  let proteinNote = selectedTarget?.failed ? "Target unavailable" : !selectedTarget ? "Loading target…" : "No target set for this date";
-  if (protein.leftGrams !== null && target) {
-    proteinValue = `${diaryNumber.format(protein.leftGrams)} g protein left`;
-    proteinNote = `${proteinRecorded} of ${diaryNumber.format(target.proteinGrams)} g recorded`;
-  }
-  if (protein.partial) {
-    proteinValue = `${proteinRecorded} g known protein`;
-    proteinNote = "Some foods have no protein data";
-  }
+  const ready = !loading && !loadError;
+  const targetNote = selectedTarget?.failed ? "Target unavailable"
+    : selectedTarget ? "No target set" : "Loading target…";
+  const summaries = [
+    {
+      label: "Calories",
+      icon: calorieIcon,
+      value: `${diaryNumber.format(total)} kcal`,
+      note: target ? `of ${diaryNumber.format(target.caloriesKcal)} kcal` : targetNote,
+      progress: target && target.caloriesKcal > 0 ? total / target.caloriesKcal : null,
+      consumed: total,
+      goal: target?.caloriesKcal,
+    },
+    {
+      label: "Protein",
+      icon: proteinIcon,
+      value: protein.leftGrams === null
+        ? `${diaryNumber.format(protein.recordedGrams)} g`
+        : `${diaryNumber.format(protein.leftGrams)} g left`,
+      note: protein.partial ? "Known protein · incomplete"
+        : target ? `of ${diaryNumber.format(target.proteinGrams)} g` : targetNote,
+      progress: !protein.partial && target && target.proteinGrams > 0
+        ? protein.recordedGrams / target.proteinGrams : null,
+      consumed: protein.recordedGrams,
+      goal: target?.proteinGrams,
+    },
+  ];
+
   return (
     <Screen title="Diary">
       <DiaryCalendar selected={day} today={todayInJakarta()} recorded={recorded} disabled={saving} onSelect={selectDay} />
-      <View className="flex-row items-center gap-3 rounded-2xl bg-forest-soft p-4">
-        <Image source={calorieIcon} accessible={false} resizeMode="contain" className="h-8 w-8" />
-        <View className="flex-1">
-          <Text className="text-sm text-forest-deep">{dayLabel(day)}</Text>
-          <Text className="text-xl font-bold text-forest-deep">
-            {loading ? "Loading…" : loadError ? "Diary unavailable" : `${diaryNumber.format(total)} kcal recorded`}
-          </Text>
-        </View>
-      </View>
-      <View className="flex-row items-center gap-3 rounded-2xl bg-forest-soft p-4">
-        <Image source={proteinIcon} accessible={false} resizeMode="contain" className="h-8 w-8" />
-        <View className="flex-1">
-          <Text className="text-lg font-bold text-forest-deep">
-            {loading ? "Loading protein…" : loadError ? "Protein unavailable" : proteinValue}
-          </Text>
-          {!loading && !loadError && <Text className="text-sm text-forest-deep">{proteinNote}</Text>}
+      <View className="gap-2">
+        <Text className="text-sm font-medium text-forest-deep">{dayLabel(day)}</Text>
+        <View className="flex-row gap-2">
+          {summaries.map(({ label, icon, value, note, progress, consumed, goal }) => (
+            <View key={label} className="min-w-0 flex-1 gap-1 rounded-2xl border border-forest/20 bg-[#FFFCF7] p-3">
+              <View className="flex-row items-center gap-2">
+                <Image source={icon} accessible={false} resizeMode="contain" className="h-6 w-6" />
+                <Text className="shrink text-sm font-semibold text-forest-deep">{label}</Text>
+              </View>
+              <Text className="text-xl font-bold text-forest-deep">
+                {loading ? "Loading…" : loadError ? "Unavailable" : value}
+              </Text>
+              {ready && <Text className="text-sm text-forest-deep">{note}</Text>}
+              {ready && progress !== null && (
+                <View accessibilityRole="progressbar" accessibilityLabel={label + " consumed"}
+                  accessibilityValue={{ text: diaryNumber.format(consumed) + " of " + diaryNumber.format(goal ?? 0) + (label === "Calories" ? " kcal" : " g") }}
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-forest-soft">
+                  <View className="h-full rounded-full bg-forest" style={{ width: `${Math.min(1, Math.max(0, progress)) * 100}%` }} />
+                </View>
+              )}
+            </View>
+          ))}
         </View>
       </View>
       {loadError ? <Text accessibilityRole="alert" className="text-red-700">{loadError}</Text> : null}
@@ -206,8 +229,12 @@ export default function DiaryScreen() {
         const groupItems = dayItems.filter((item) => item.meal === group.id);
         return (
           <View key={group.id} className="rounded-2xl border border-forest/15 bg-[#FFFCF7]">
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-              onPress={() => setExpandedMeal(expanded ? null : group.id)}
+            <Pressable accessibilityRole="button" accessibilityHint="Search foods for this meal" disabled={saving}
+              onPress={() => {
+                setExpandedMeal(group.id);
+                reloadOnReturn.current = true;
+                router.push({ pathname: "../food-search", params: { meal: group.id, day } });
+              }}
               className="min-h-16 flex-row items-center gap-3 p-3">
               <Image source={group.icon} accessible={false} resizeMode="contain" className="h-9 w-9" />
               <View className="flex-1">
@@ -219,12 +246,15 @@ export default function DiaryScreen() {
                 )}
               </View>
               <SymbolView
-                name={expanded ? { android: "expand_more", ios: "chevron.down", web: "expand_more" }
-                  : { android: "chevron_right", ios: "chevron.right", web: "chevron_right" }}
+                name={{ android: "chevron_right", ios: "chevron.right", web: "chevron_right" }}
                 size={22} tintColor="#102127"
               />
             </Pressable>
-            {expanded && (
+            {groupItems.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+              onPress={() => setExpandedMeal(expanded ? null : group.id)} className="px-4 py-2">
+              <Text className="font-semibold text-forest">{expanded ? "Hide entries" : "View entries"}</Text>
+            </Pressable>}
+            {expanded && groupItems.length > 0 && (
               <View className="border-t border-forest/15 px-4">
                 {groupItems.map((item) => (
                   <Pressable key={item.id} accessibilityRole="button" accessibilityHint="Opens food details"
@@ -232,21 +262,12 @@ export default function DiaryScreen() {
                       reloadOnReturn.current = true;
                       router.push({ pathname: "/diary-entry/[id]", params: { id: item.id } });
                     }}
-                    className="min-h-12 flex-row items-center justify-between gap-2 border-b border-forest/10 py-2">
+                    className="min-h-12 flex-row items-center justify-between gap-2 py-2">
                     <Text className="flex-1 text-forest-deep">{item.name} · {portionText(item)}</Text>
                     <Text className="text-forest-deep">{diaryNumber.format(item.caloriesKcal)} kcal</Text>
                     <SymbolView name={{ android: "chevron_right", ios: "chevron.right", web: "chevron_right" }} size={18} tintColor="#0F4D39" />
                   </Pressable>
                 ))}
-                <Pressable accessibilityRole="button" disabled={saving || loading || !!loadError}
-                  onPress={() => {
-                    reloadOnReturn.current = true;
-                    router.push({ pathname: "/food-search", params: { day, meal: group.id } });
-                  }}
-                  className="min-h-12 flex-row items-center gap-2 py-2 disabled:opacity-50">
-                  <SymbolView name={{ android: "search", ios: "magnifyingglass", web: "search" }} size={18} tintColor="#176B50" />
-                  <Text className="font-semibold text-forest">Search foods to add</Text>
-                </Pressable>
               </View>
             )}
           </View>

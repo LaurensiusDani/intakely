@@ -1,10 +1,10 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useRef, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
-import { Screen } from "../components/Screen";
-import { dayLabel } from "../diary/calendar";
-import { diaryNumber, macroFields, mealLabels, type Entry } from "../diary/nutrition";
+import { useEffect, useRef, useState } from "react";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { dayLabel, todayInJakarta } from "../diary/calendar";
+import { diaryNumber, mealLabels, parseDiaryDecimal, validPortionQuantity } from "../diary/nutrition";
 import { createDiaryRecordId } from "../diary/recordId";
 import { createEntry, searchFoods } from "../services/ApiService";
 import { useSession } from "../session";
@@ -23,154 +23,234 @@ type Food = {
   servingLabel: string | null;
 };
 
-/** The default portion a food is saved with: one named serving, or 100 g/ml. */
-function defaultPortion(food: Food) {
-  const quantity = food.servingQuantity ? 1 : food.referenceQuantity;
-  const unit: Entry["unit"] = food.servingQuantity ? "serving" : food.referenceUnit;
-  const amount = food.servingQuantity ?? food.referenceQuantity;
-  const caloriesKcal = amount / food.referenceQuantity * food.referenceCaloriesKcal;
-  const label = food.servingQuantity
-    ? `${food.servingLabel} · ${diaryNumber.format(amount)} ${food.referenceUnit}`
-    : `${diaryNumber.format(amount)} ${food.referenceUnit}`;
-  return { quantity, unit, caloriesKcal, label };
+type CartItem = { food: Food; amount: string; unit: Food["referenceUnit"] | "serving"; id: string };
+
+function portion(item: CartItem) {
+  const quantity = parseDiaryDecimal(item.amount);
+  const { food, unit } = item;
+  const referenceAmount = unit === "serving" ? quantity * (food.servingQuantity ?? 0) : quantity;
+  const calories = referenceAmount / food.referenceQuantity * food.referenceCaloriesKcal;
+  return { quantity, calories, valid: validPortionQuantity(quantity) && Number.isFinite(calories) && calories <= 100000 };
 }
 
-export default function FoodSearchScreen() {
+const field = "rounded-xl border border-forest/30 bg-white p-3 text-base text-forest-deep";
+
+export default function AddFood() {
   const { day, meal } = useLocalSearchParams<{ day: string; meal: keyof typeof mealLabels }>();
   const { session } = useSession();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Food[] | null>(null);
-  const [selected, setSelected] = useState<Map<number, Food>>(new Map());
-  const [searching, setSearching] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const recordIds = useRef(new Map<number, string>());
   const token = session?.token;
-  const owner = session?.record.id;
-  const validMeal = meal in mealLabels;
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Food[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [showCart, setShowCart] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [status, setStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const [retry, setRetry] = useState(0);
+  const term = query.trim();
 
-  async function search() {
-    const text = query.trim();
-    if (!token || searching || saving) return;
-    if (text.length < 2) {
-      setError("Enter at least 2 characters to search.");
-      return;
-    }
-    setSearching(true);
-    setError("");
-    try {
-      setResults(await searchFoods(token, text));
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "Could not search foods. Try again.");
-    } finally {
-      setSearching(false);
-    }
-  }
-
-  function toggle(food: Food) {
-    setSelected((current) => {
-      const next = new Map(current);
-      if (next.has(food.fdcId)) next.delete(food.fdcId);
-      else next.set(food.fdcId, food);
-      return next;
-    });
-  }
-
-  async function addSelected() {
-    if (!token || !owner || !validMeal || saving || selected.size === 0) return;
-    setSaving(true);
-    setError("");
-    try {
-      for (const food of selected.values()) {
-        // Reuse the record ID on retry so a save that reached the server isn't logged twice.
-        const id = recordIds.current.get(food.fdcId) ?? createDiaryRecordId();
-        recordIds.current.set(food.fdcId, id);
-        const portion = defaultPortion(food);
-        const macros = Object.fromEntries(macroFields.flatMap(({ id: field }) =>
-          food[field] === null ? [] : [[field, food[field]]]));
-        await createEntry(token, {
-          id, owner, loggedOn: day, meal, name: food.name, fdcId: food.fdcId,
-          quantity: portion.quantity, unit: portion.unit, caloriesKcal: portion.caloriesKcal,
-          referenceUnit: food.referenceUnit, referenceQuantity: food.referenceQuantity,
-          referenceCaloriesKcal: food.referenceCaloriesKcal,
-          ...(food.servingQuantity && { servingQuantity: food.servingQuantity, servingLabel: food.servingLabel ?? "" }),
-          ...macros,
-        });
-        setSelected((current) => {
-          const next = new Map(current);
-          next.delete(food.fdcId);
-          return next;
-        });
+  useEffect(() => {
+    if (!token || term.length < 2) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const foods = await searchFoods(token, term);
+        if (active) {
+          setResults(foods);
+          setStatus(foods.length ? "" : "No foods found. Try another name.");
+        }
+      } catch (error) {
+        if (active) setStatus(error instanceof Error ? error.message : "Search failed.");
       }
-      if (router.canGoBack()) router.back();
-      else router.replace("/diary");
-    } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "Could not save. Try again.");
+    }, 400);
+    return () => { active = false; clearTimeout(timer); };
+  }, [term, token, retry]);
+
+  const parsedDay = new Date(day);
+  if (!session || !Object.prototype.hasOwnProperty.call(mealLabels, meal) || !Number.isFinite(parsedDay.getTime()) ||
+      parsedDay.toISOString().slice(0, 10) !== day || day > todayInJakarta()) return <Redirect href="/diary" />;
+
+  const valid = cart.length > 0 && cart.every(item => portion(item).valid);
+  const total = cart.reduce((sum, item) => sum + portion(item).calories, 0);
+
+  function toggleFood(food: Food) {
+    Keyboard.dismiss();
+    const item: CartItem = {
+      food, amount: String(food.servingQuantity ? 1 : food.referenceQuantity),
+      unit: food.servingQuantity ? "serving" : food.referenceUnit, id: createDiaryRecordId(),
+    };
+    setCart(current => current.some(entry => entry.food.fdcId === food.fdcId)
+      ? current.filter(entry => entry.food.fdcId !== food.fdcId)
+      : [...current, item]);
+  }
+
+  async function save() {
+    if (!valid || !session || busy.current) return;
+    Keyboard.dismiss();
+    busy.current = true;
+    setSaving(true);
+    setSaveError("");
+    let saved = 0;
+    try {
+      for (const item of cart) {
+        const { food, id, unit } = item;
+        const { quantity, calories } = portion(item);
+        const { referenceUnit, referenceQuantity, referenceCaloriesKcal, referenceProteinG, referenceCarbsG, referenceFatG } = food;
+        await createEntry(session.token, {
+          id, owner: session.record.id, loggedOn: day, meal,
+          name: food.name.slice(0, 100), fdcId: food.fdcId, quantity, unit, caloriesKcal: calories,
+          referenceUnit, referenceQuantity, referenceCaloriesKcal,
+          ...(food.servingQuantity && { servingQuantity: food.servingQuantity, servingLabel: food.servingLabel ?? "" }),
+          ...(referenceProteinG != null && { referenceProteinG }),
+          ...(referenceCarbsG != null && { referenceCarbsG }),
+          ...(referenceFatG != null && { referenceFatG }),
+        });
+        saved++;
+        setCart(current => current.filter(entry => entry.id !== id));
+      }
+      router.back();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not save food. Try again.";
+      setShowCart(true);
+      setSaveError(saved > 0 ? "Saved " + saved + " of " + cart.length + " foods. " + message : message);
     } finally {
+      busy.current = false;
       setSaving(false);
     }
   }
 
-  const busy = searching || saving;
+  function changeQuery(value: string) {
+    setQuery(value);
+    if (value.trim() === term) return;
+    setShowCart(false);
+    setResults([]);
+    const length = value.trim().length;
+    setStatus(length >= 2 ? "Searching…" : length ? "Enter at least 2 characters to search." : "");
+  }
+
   return (
-    <Screen title="Search Foods">
-      <Pressable accessibilityRole="button" disabled={saving} onPress={() => router.back()} className="min-h-11 self-start justify-center">
-        <Text className="font-semibold text-forest">‹ Back to Diary</Text>
-      </Pressable>
-      {validMeal ? (
-        <Text className="text-forest-deep">Adding to {mealLabels[meal]} · {dayLabel(day)}</Text>
-      ) : (
-        <Text accessibilityRole="alert" className="text-red-700">Open this screen from a Diary meal.</Text>
-      )}
-      <View className="flex-row gap-2">
-        <TextInput accessibilityLabel="Food search" placeholder="Search foods, e.g. rice cooked"
-          value={query} onChangeText={setQuery} onSubmitEditing={() => { void search(); }}
-          returnKeyType="search" autoCorrect={false} maxLength={100} editable={!saving}
-          className="min-h-12 min-w-0 flex-1 rounded-xl border border-forest/30 bg-white px-4 text-base text-forest-deep" />
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void search(); }}
-          className="min-h-12 items-center justify-center rounded-xl bg-forest px-4 disabled:opacity-65">
-          <Text className="font-semibold text-white">{searching ? "Searching…" : "Search"}</Text>
-        </Pressable>
-      </View>
-      <Text className="text-xs text-forest-deep/80">Nutrition data from USDA FoodData Central. Search in English for the best results.</Text>
-      {error ? <Text accessibilityRole="alert" className="text-red-700">{error}</Text> : null}
-      {selected.size > 0 && (
-        <Pressable accessibilityRole="button" disabled={saving || !validMeal} onPress={() => { void addSelected(); }}
-          className="min-h-12 items-center justify-center rounded-xl bg-forest p-4 disabled:opacity-65">
-          <Text className="font-semibold text-white">
-            {saving ? "Saving…" : `Add ${selected.size} ${selected.size === 1 ? "food" : "foods"} to ${validMeal ? mealLabels[meal] : "Diary"}`}
-          </Text>
-        </Pressable>
-      )}
-      {results && results.length === 0 && (
-        <Text className="text-forest-deep">No foods found. Try another name, or add the food manually in Diary.</Text>
-      )}
-      {results && results.length > 0 && (
-        <View className="rounded-2xl border border-forest/15 bg-[#FFFCF7] px-3">
-          {results.map((food, index) => {
-            const checked = selected.has(food.fdcId);
-            const portion = defaultPortion(food);
-            return (
-              <Pressable key={food.fdcId} accessibilityRole="checkbox" accessibilityState={{ checked, disabled: saving }}
-                disabled={saving} onPress={() => toggle(food)}
-                className={`min-h-16 flex-row items-center gap-3 py-3 ${index ? "border-t border-forest/15" : ""}`}>
-                <SymbolView
-                  name={checked
-                    ? { android: "check_box", ios: "checkmark.square.fill", web: "check_box" }
-                    : { android: "check_box_outline_blank", ios: "square", web: "check_box_outline_blank" }}
-                  size={24} tintColor="#176B50"
-                />
-                <View className="min-w-0 flex-1">
-                  <Text className="font-semibold text-[#102127]">{food.name}</Text>
-                  {food.brand ? <Text className="text-xs text-forest-deep/80">{food.brand}</Text> : null}
-                  <Text className="text-sm text-forest-deep">{portion.label}</Text>
+    <SafeAreaView className="flex-1 bg-cream">
+      <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View className="gap-3 px-5 pb-3 pt-2">
+          <View className="flex-row items-center gap-2">
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to Diary"
+              className="h-11 w-11 items-center justify-center" disabled={saving} onPress={() => router.back()}>
+              <SymbolView name={{ android: "arrow_back", ios: "arrow.left", web: "arrow_back" }} size={24} tintColor="#102127" />
+            </Pressable>
+            <Text accessibilityRole="header" className="text-2xl font-bold text-[#102127]">Add Food</Text>
+          </View>
+          <Text className="text-sm text-forest-deep">{mealLabels[meal]} · {dayLabel(day)}</Text>
+          <View className="min-h-12 flex-row items-center gap-2 rounded-xl border border-forest/25 px-3">
+            <SymbolView name={{ android: "search", ios: "magnifyingglass", web: "search" }} size={22} tintColor="#102127" />
+            <TextInput className="min-w-0 flex-1 py-2 text-base text-[#102127]" accessibilityLabel="Search foods"
+              placeholder="Search foods" returnKeyType="search" value={query} maxLength={100}
+              editable={!saving} onChangeText={changeQuery} />
+            {query !== "" && <Pressable accessibilityRole="button" accessibilityLabel="Clear search"
+              hitSlop={8} disabled={saving} onPress={() => changeQuery("")}>
+              <SymbolView name={{ android: "cancel", ios: "xmark.circle", web: "cancel" }} size={22} tintColor="#102127" />
+            </Pressable>}
+          </View>
+          <View className="flex-row border-b border-forest/20">
+            {[{ label: "Results", cart: false }, { label: "Cart (" + cart.length + ")", cart: true }].map(tab => (
+              <Pressable key={String(tab.cart)} accessibilityRole="tab"
+                accessibilityState={{ selected: showCart === tab.cart }} disabled={saving}
+                className={showCart === tab.cart ? "border-b-2 border-forest px-4 py-2" : "px-4 py-2"}
+                onPress={() => { Keyboard.dismiss(); setShowCart(tab.cart); }}>
+                <Text className="font-bold text-forest">{tab.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        <ScrollView key={showCart ? "cart" : "results"} className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}
+          keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          {showCart ? (
+            cart.length ? cart.map(item => {
+              const serving = portion(item);
+              return (
+                <View key={item.food.fdcId} className="gap-2 border-b border-forest/15 py-3">
+                  <View className="flex-row items-center gap-3">
+                    <Text className="flex-1 font-bold text-[#102127]">{item.food.name}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={"Remove " + item.food.name}
+                      disabled={saving} onPress={() => toggleFood(item.food)}>
+                      <Text className="p-2 font-semibold text-forest">Remove</Text>
+                    </Pressable>
+                  </View>
+                  <Text className="text-sm text-forest-deep">Portion ({item.unit})</Text>
+                  {item.food.servingQuantity ? (
+                    <View className="flex-row gap-2">
+                      {(["serving", item.food.referenceUnit] as const).map(unit => (
+                        <Pressable key={unit} accessibilityRole="button" accessibilityState={{ selected: unit === item.unit }}
+                          disabled={saving} className="rounded-lg border border-forest/25 px-3 py-2"
+                          onPress={() => {
+                            if (unit === item.unit) return;
+                            const factor = item.food.servingQuantity ?? 1;
+                            const quantity = parseDiaryDecimal(item.amount);
+                            const converted = unit === "serving" ? quantity / factor : quantity * factor;
+                            const amount = Number.isFinite(converted) ? String(Number(converted.toFixed(6))) : item.amount;
+                            const id = createDiaryRecordId();
+                            setCart(current => current.map(entry => entry.id === item.id ? { ...entry, unit, amount, id } : entry));
+                          }}>
+                          <Text className={unit === item.unit ? "font-bold text-forest" : "text-forest-deep"}>{unit}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                  <TextInput className={field} accessibilityLabel={"Portion in " + item.unit + " for " + item.food.name}
+                    keyboardType="decimal-pad" value={item.amount} editable={!saving} onChangeText={amount => {
+                      if (amount === item.amount) return;
+                      const id = createDiaryRecordId();
+                      setCart(current => current.map(entry => entry.food.fdcId === item.food.fdcId
+                        ? { ...entry, amount, id } : entry));
+                    }} />
+                  {serving.valid
+                    ? <Text className="text-sm text-forest-deep">{diaryNumber.format(serving.calories)} kcal</Text>
+                    : <Text className="text-sm text-red-700">Enter a valid portion within the Diary limits.</Text>}
                 </View>
-                <Text className="font-semibold text-forest-deep">{diaryNumber.format(portion.caloriesKcal)} kcal</Text>
+              );
+            }) : <Text className="py-3 text-forest-deep">Your cart is empty. Select foods from Results.</Text>
+          ) : <>
+          {status ? <Text accessibilityLiveRegion="polite" className="py-3 text-forest-deep">{status}</Text> : null}
+          {term.length >= 2 && !results.length && status && status !== "Searching…" ?
+            <Pressable accessibilityRole="button" onPress={() => { setStatus("Searching…"); setRetry(retry + 1); }}>
+              <Text className="py-2 font-semibold text-forest">Retry search</Text>
+            </Pressable> : null}
+          {results.map(food => {
+            const checked = cart.some(item => item.food.fdcId === food.fdcId);
+            return (
+              <Pressable key={food.fdcId} accessibilityRole="checkbox" accessibilityState={{ checked }}
+                disabled={saving} className="min-h-16 flex-row items-center gap-4 border-b border-forest/15 px-1 py-3"
+                onPress={() => toggleFood(food)}>
+                <View className="flex-1">
+                  <Text className="text-base font-bold text-[#102127]">{food.name}</Text>
+                  <Text className="text-sm text-[#102127]">
+                    {food.brand ? food.brand + " · " : ""}{food.referenceQuantity} {food.referenceUnit}
+                  </Text>
+                  <Text className="text-sm text-[#102127]">{food.referenceCaloriesKcal} kcal · {food.referenceProteinG ?? "—"} g protein</Text>
+                </View>
+                <View className={checked ? "h-6 w-6 items-center justify-center rounded-md bg-forest" : "h-6 w-6 rounded-md border-2 border-[#102127]"}>
+                  {checked && <Text className="font-bold text-white">✓</Text>}
+                </View>
               </Pressable>
             );
           })}
+          </>}
+        </ScrollView>
+        <View className="gap-2 border-t border-forest/20 bg-cream px-5 pb-3 pt-3">
+          {saveError ? <Text accessibilityRole="alert" className="text-sm text-red-700">{saveError}</Text> : null}
+          {!valid && cart.length > 0 && !showCart && <Text className="text-sm text-forest-deep">Check the portions in Cart before adding.</Text>}
+          <Pressable accessibilityRole="button" disabled={saving || (!valid && (showCart || !cart.length))}
+            onPress={valid ? save : () => { Keyboard.dismiss(); setShowCart(true); }}
+            className="items-center rounded-2xl bg-forest p-4 disabled:opacity-50">
+            <Text className="font-bold text-white">
+              {saving ? "Saving…" : valid
+                ? "Add " + cart.length + (cart.length === 1 ? " food (" : " foods (") + diaryNumber.format(total) + " kcal)"
+                : cart.length && !showCart ? "Review cart" : "Add food"}
+            </Text>
+          </Pressable>
         </View>
-      )}
-    </Screen>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }

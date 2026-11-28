@@ -2,7 +2,7 @@ import { NativeTabs } from "expo-router/native-tabs";
 
 export default function TabsLayout() {
   return (
-    <NativeTabs backgroundColor="#FFF9F0" tintColor="#176B50">
+    <NativeTabs backgroundColor="#FFF9F0" indicatorColor="#C9E7D8" tintColor="#0F4D39">
       <NativeTabs.Trigger name="diary">
         <NativeTabs.Trigger.Label>Diary</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon md="menu_book" sf="book" />
