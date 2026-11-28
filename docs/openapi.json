@@ -16,6 +16,238 @@
     }
   ],
   "paths": {
+    "/api/v1/ingredients": {
+      "get": {
+        "operationId": "searchIngredients",
+        "tags": [
+          "Ingredients"
+        ],
+        "summary": "Cari nutrisi bahan per 100 gram",
+        "description": "USDA FoodData Central search returns numeric fdcId and a string id. Without a configured USDA key this partner lookup serves the labeled sample. Batas partner adalah 2 request/detik per kunci dan 20 request/detik bersama.",
+        "security": [
+          {
+            "PartnerApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "example": "tempeh"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar kecocokan. Items kosong jika bahan tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "source",
+                    "items"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "example": "sample"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name",
+                          "per100g"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "per100g": {
+                            "type": "object",
+                            "required": [
+                              "caloriesKcal",
+                              "proteinG",
+                              "fatG",
+                              "carbsG"
+                            ],
+                            "properties": {
+                              "caloriesKcal": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              },
+                              "proteinG": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              },
+                              "fatG": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              },
+                              "carbsG": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "source": "sample",
+                  "items": [
+                    {
+                      "id": "tempeh",
+                      "name": "Tempeh",
+                      "per100g": {
+                        "caloriesKcal": 190,
+                        "proteinG": 19,
+                        "fatG": 10,
+                        "carbsG": 9
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Query kosong atau melebihi 100 karakter."
+          },
+          "401": {
+            "description": "X-API-Key hilang atau tidak valid."
+          },
+          "503": {
+            "description": "USDA unavailable."
+          },
+          "429": {
+            "description": "Batas request terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/foods/search": {
+      "get": {
+        "operationId": "searchDiaryFoods",
+        "summary": "USDA search per 100 g",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "USDA items in requested order for comparisons or relevance order for search."
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "429": {
+            "description": "Gateway rate limit."
+          },
+          "502": {
+            "description": "Invalid upstream response."
+          },
+          "503": {
+            "description": "USDA unavailable or key missing."
+          }
+        }
+      }
+    },
+    "/api/v1/ingredients/compare": {
+      "get": {
+        "operationId": "compareIngredients",
+        "summary": "Compare two food names (or two FDC IDs) per 100 g. Names prefer exact matches, then the first USDA result containing all query words within the top 15. Items are in input order. differencePer100g is second minus first. Missing nutrients are null.",
+        "parameters": [
+          {
+            "name": "first",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "second",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "criteria",
+            "in": "query",
+            "description": "Optional comma-separated preferences for up to four distinct nutrients: proteinG, fatG, carbsG, caloriesKcal. Each uses higher or lower. Returns comparisons, winnerFdcId (nullable) and outcome (winner, tie, tradeoff or insufficient_data).",
+            "schema": {
+              "type": "string"
+            },
+            "example": "proteinG:higher,caloriesKcal:lower"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "USDA items in requested order for comparisons or relevance order for search."
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "429": {
+            "description": "Gateway rate limit."
+          },
+          "502": {
+            "description": "Invalid upstream response."
+          },
+          "503": {
+            "description": "USDA unavailable or key missing."
+          },
+          "404": {
+            "description": "Selected food unavailable."
+          }
+        },
+        "security": [
+          {
+            "PartnerApiKey": []
+          }
+        ]
+      }
+    },
     "/api": {
       "get": {
         "operationId": "getApiRoot",
@@ -1162,6 +1394,12 @@
   },
   "components": {
     "securitySchemes": {
+      "PartnerApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Kunci lookup bahan yang diterbitkan Intakely untuk tim mitra."
+      },
       "PocketBaseToken": {
         "type": "apiKey",
         "in": "header",
