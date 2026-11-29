@@ -39,7 +39,7 @@ export default function DiaryScreen() {
   const [referenceAmount, setReferenceAmount] = useState("1");
   const [consumedAmount, setConsumedAmount] = useState("1");
   const [macros, setMacros] = useState<Partial<Record<MacroField, string>>>({});
-  const [targetResult, setTargetResult] = useState<{ day: string; target: DiaryTarget | null; failed?: boolean }>();
+  const [targetResult, setTargetResult] = useState<{ day: string; revision: number; target: DiaryTarget | null; failed?: boolean }>();
   const [items, setItems] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
@@ -69,14 +69,14 @@ export default function DiaryScreen() {
     return () => { active = false; };
   }, [monthStart, token, refresh]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!token) return;
     let active = true;
     void getDiaryTarget(token, day)
-      .then((target) => { if (active) setTargetResult({ day, target }); })
-      .catch(() => { if (active) setTargetResult({ day, target: null, failed: true }); });
+      .then((target) => { if (active) setTargetResult({ day, revision: refresh, target }); })
+      .catch(() => { if (active) setTargetResult({ day, revision: refresh, target: null, failed: true }); });
     return () => { active = false; };
-  }, [day, token, refresh]);
+  }, [day, token, refresh]));
 
   const reload = useCallback(() => {
     setLoading(true);
@@ -162,7 +162,7 @@ export default function DiaryScreen() {
   const dayItems = items.filter((item) => item.loggedOn === day);
   const recorded = new Set(items.map((item) => item.loggedOn));
   const total = dayItems.reduce((sum, item) => sum + item.caloriesKcal, 0);
-  const selectedTarget = targetResult?.day === day ? targetResult : undefined;
+  const selectedTarget = targetResult?.day === day && targetResult.revision === refresh ? targetResult : undefined;
   const target = selectedTarget?.target;
   const protein = dailyProtein(dayItems, target?.proteinGrams ?? null);
   const ready = !loading && !loadError;

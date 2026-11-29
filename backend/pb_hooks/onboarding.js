@@ -5,11 +5,14 @@ function bounded(value, low, high) {
     return Number.isFinite(value) && value >= low && value <= high;
 }
 
+function validBodyDetails(body) {
+    return !!body && Number.isInteger(body.age) && bounded(body.age, 1, 120)
+        && bounded(body.heightCm, 100, 250) && ["male", "female"].includes(body.sex)
+        && Object.prototype.hasOwnProperty.call(activityFactors, body.activity);
+}
+
 function validBody(body) {
-    return !!body && Number.isInteger(body.age) && bounded(body.age, 18, 120)
-        && bounded(body.heightCm, 100, 250) && bounded(body.weightKg, 30, 350)
-        && ["male", "female"].includes(body.sex)
-        && Object.prototype.hasOwnProperty.call(activityFactors, body.activity)
+    return validBodyDetails(body) && body.age >= 18 && bounded(body.weightKg, 30, 350)
         && Object.prototype.hasOwnProperty.call(goalOffsets, body.goal);
 }
 
@@ -31,4 +34,4 @@ function validTargets(data) {
         && (data.body == null || validBody(data.body));
 }
 
-module.exports = { validBody, estimateCalories, validTargets };
+module.exports = { validBodyDetails, validBody, estimateCalories, validTargets };
