@@ -47,12 +47,23 @@ function targetDraft(target: Target | null): Draft {
 function Field({ label, value, change, numeric, secret, email }: {
   label: string; value: string; change: (value: string) => void; numeric?: boolean; secret?: boolean; email?: boolean;
 }) {
+  const [visible, setVisible] = useState(false);
   return <View className="gap-1">
     <Text className="font-semibold text-forest-deep">{label}</Text>
-    <TextInput accessibilityLabel={label} value={value} onChangeText={change}
-      keyboardType={numeric ? "decimal-pad" : email ? "email-address" : "default"} secureTextEntry={secret}
-      autoCapitalize={email || secret ? "none" : "sentences"} autoCorrect={!email && !secret}
-      className="min-h-12 rounded-xl border border-forest/25 bg-white px-4 text-base text-forest-deep" />
+    <View className="flex-row items-center rounded-xl border border-forest/25 bg-white">
+      <TextInput accessibilityLabel={label} value={value} onChangeText={change}
+        keyboardType={numeric ? "decimal-pad" : email ? "email-address" : "default"} secureTextEntry={secret && !visible}
+        autoCapitalize={email || secret ? "none" : "sentences"} autoCorrect={!email && !secret}
+        className="min-h-12 flex-1 px-4 text-base text-forest-deep" />
+      {secret && <Pressable accessibilityRole="button"
+        accessibilityLabel={(visible ? "Hide " : "Show ") + label.toLowerCase()}
+        onPress={() => setVisible(current => !current)} className="h-12 w-12 items-center justify-center">
+        <SymbolView name={visible
+          ? { android: "visibility_off", ios: "eye.slash", web: "visibility_off" }
+          : { android: "visibility", ios: "eye", web: "visibility" }}
+          size={22} tintColor="#0F4D39" />
+      </Pressable>}
+    </View>
   </View>;
 }
 
