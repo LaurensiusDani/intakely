@@ -184,3 +184,18 @@ export async function getDiaryTarget(token, day) {
   const data = await request(`/api/intakely/diary-targets?day=${encodeURIComponent(day)}`, { token });
   return data.target;
 }
+
+/** @param {string} token */
+export function getProfile(token) {
+  return request("/api/intakely/profile", { token });
+}
+
+/** @param {string} token @param {string} [before] */
+export function listProfileWeights(token, before) {
+  return request("/api/intakely/profile/weights" + (before ? "?before=" + encodeURIComponent(before) : ""), { token });
+}
+
+/** @param {string} token @param {"account" | "body" | "weights" | "targets"} section @param {object} body */
+export function saveProfile(token, section, body) {
+  return request("/api/intakely/profile/" + section, { method: "PATCH", token, body });
+}
