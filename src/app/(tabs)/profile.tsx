@@ -1,22 +1,23 @@
 import { useFocusEffect } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useCallback, useState } from "react";
-import { BackHandler, Image, Pressable, Text, TextInput, View } from "react-native";
+import { useCallback, useRef, useState, type ComponentRef } from "react";
+import { BackHandler, Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ProfileDateField } from "../../components/ProfileDateField";
+import { WeightChart, type WeighIn } from "../../components/WeightChart";
 import { Screen } from "../../components/Screen";
 import { dayLabel, todayInJakarta } from "../../diary/calendar";
 import { diaryNumber, parseDiaryDecimal } from "../../diary/nutrition";
 import { estimateTargets, getProfile, listProfileWeights, saveProfile } from "../../services/ApiService";
 import { useSession } from "../../session";
 
-type Section = "account" | "body" | "weight" | "targets" | "water" | "history";
+type Section = "account" | "body" | "weight" | "targets" | "water";
 type Body = { age: number; heightCm: number; sex: string; activity: string };
-type Weight = { loggedOn: string; weightKg: number };
 type Target = { effectiveOn: string; caloriesKcal: number; proteinPct: number; carbsPct: number; fatPct: number;
   goal: string | null; waterMl: number | null; goalWeightKg: number | null };
-type Profile = { body: Body | null; latestWeight: Weight | null; target: Target | null; scheduled: Target[] };
+type Profile = { body: Body | null; latestWeight: WeighIn | null; target: Target | null; scheduled: Target[] };
 type Draft = Record<string, string>;
 const titles: Record<Section, string> = {
-  account: "Account", body: "Body Profile", weight: "Weight", targets: "Goals & Targets", water: "Water Target", history: "Weight History",
+  account: "Account", body: "Body Profile", weight: "Weight", targets: "Goals & Targets", water: "Water Target",
 };
 const icons = {
   account: require("../../../Design/Profile_Asset/Profile_Account_Gear-Icon.png"),
@@ -24,7 +25,6 @@ const icons = {
   weight: require("../../../Design/Profile_Asset/Profile_Weight_CalenderPlus-Icon.png"),
   targets: require("../../../Design/Profile_Asset/Profile_Goals-Target_Target-Icon.png"),
   water: require("../../../Design/Profile_Asset/Profile_WaterTarget_WaterDroplet-Icon.png"),
-  history: require("../../../Design/Profile_Asset/Profile_WeightHistory_Chart-Icon.png"),
 };
 const avatar = require("../../../Design/Profile_Asset/Profile_Profile-Icon.png");
 const goalChoices = { "": "No goal", bulking: "Bulking", cutting: "Cutting", maintenance: "Maintenance" };
@@ -71,6 +71,15 @@ function Choices({ label, options, value, change }: {
   </View>;
 }
 
+function ProfileButton({ label, onPress, disabled }: {
+  label: string; onPress: () => void; disabled?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" disabled={disabled}
+    className="min-h-12 items-center justify-center rounded-xl bg-forest px-4 disabled:opacity-50" onPress={onPress}>
+    <Text className="font-bold text-white">{label}</Text>
+  </Pressable>;
+}
+
 export default function ProfileScreen() {
   const { session, setSession } = useSession();
   const token = session?.token;
@@ -80,9 +89,13 @@ export default function ProfileScreen() {
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<Weight[]>([]);
+  const [history, setHistory] = useState<WeighIn[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const historyRequest = useRef(0);
   const [next, setNext] = useState<string | null>(null);
-  const [logged, setLogged] = useState<Weight>();
+  const [logged, setLogged] = useState<WeighIn>();
   const [estimate, setEstimate] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -106,21 +119,25 @@ export default function ProfileScreen() {
   }, [section, busy]));
 
   async function loadHistory(before?: string) {
-    if (!token || busy) return;
-    setBusy(true);
-    setError("");
+    if (!token) return;
+    const requestId = ++historyRequest.current;
+    setHistoryLoading(true);
+    setHistoryError("");
     try {
       const page = await listProfileWeights(token, before);
+      if (requestId !== historyRequest.current) return;
       setHistory(current => before ? [...current, ...page.items] : page.items);
       setNext(page.next);
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "Could not load weigh-ins.");
+      if (requestId === historyRequest.current) {
+        setHistoryError(problem instanceof Error ? problem.message : "Could not load weigh-ins.");
+      }
     } finally {
-      setBusy(false);
+      if (requestId === historyRequest.current) setHistoryLoading(false);
     }
   }
 
-  function open(nextSection: Section, entry?: Weight) {
+  function open(nextSection: Section) {
     setError("");
     setEstimate(false);
     setLogged(undefined);
@@ -135,16 +152,14 @@ export default function ProfileScreen() {
           sex: body?.sex ?? "", activity: body?.activity ?? "" });
         break;
       case "weight":
-        setForm({ loggedOn: entry?.loggedOn ?? editableDate(), weightKg: entry ? String(entry.weightKg) : "" });
+        setForm({ loggedOn: editableDate(), weightKg: "" });
+        setHistory([]);
+        setNext(null);
+        void loadHistory();
         break;
       case "targets":
       case "water":
         setForm(targetDraft(profile?.target ?? null));
-        break;
-      case "history":
-        setHistory([]);
-        setNext(null);
-        void loadHistory();
         break;
     }
   }
@@ -155,7 +170,7 @@ export default function ProfileScreen() {
   }
 
   async function handleSave() {
-    if (!session || !section || section === "history" || busy) return;
+    if (!session || !section || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -174,8 +189,8 @@ export default function ProfileScreen() {
         const entry = { loggedOn: form.loggedOn.trim(), weightKg: parseDiaryDecimal(form.weightKg) };
         if (!Number.isFinite(entry.weightKg)) throw new Error("Enter a valid weight.");
         await saveProfile(session.token, "weights", entry);
-        await refresh();
         setLogged(entry);
+        await Promise.all([refresh(), loadHistory()]);
         return;
       } else {
         const waterMl = form.waterMl.trim() ? parseDiaryDecimal(form.waterMl) : null;
@@ -225,15 +240,12 @@ export default function ProfileScreen() {
   </Pressable>;
   const field = (key: string, label: string, options?: { numeric?: boolean; secret?: boolean; email?: boolean }) =>
     <Field key={key} label={label} value={form[key] ?? ""} change={value => edit(key, value)} {...options} />;
-  const button = (label: string, action: () => void) => <Pressable accessibilityRole="button" disabled={busy}
-    className="min-h-12 items-center justify-center rounded-xl bg-forest px-4 disabled:opacity-50" onPress={action}>
-    <Text className="font-bold text-white">{label}</Text>
-  </Pressable>;
+
 
   if (section) {
     const calorieValue = parseDiaryDecimal(form.caloriesKcal ?? "");
     const macroTotal = macros.reduce((sum, item) => sum + parseDiaryDecimal(form[item.field] ?? ""), 0);
-    return <Screen title={titles[section]} leading={back}>
+    return <Screen key={section} title={titles[section]} leading={back} scrollRef={scrollRef}>
       {section === "account" && <>
         {field("name", "Name")}
         {field("email", "Email", { email: true })}
@@ -249,13 +261,37 @@ export default function ProfileScreen() {
         <Choices label="Activity level" options={activities} value={form.activity} change={value => edit("activity", value)} />
       </>}
       {section === "weight" && <>
-        {field("loggedOn", "Date (YYYY-MM-DD)")}
+        <WeightChart entries={history} />
+        <ProfileDateField label="Weigh-in date" value={form.loggedOn} direction="past" disabled={busy}
+          onSelect={day => edit("loggedOn", day)} />
         {field("weightKg", "Weight (kg)", { numeric: true })}
         <Text className="text-sm text-forest-deep">Saving another weight for the same date updates that entry.</Text>
         {logged && <Text accessibilityLiveRegion="polite" className="font-semibold text-forest">Weight saved.</Text>}
         {logged && profile?.body && profile.body.age >= 18 && profile.target?.goal &&
-          button("Review recalculated targets", () => { void reviewEstimate(); })}
-        {logged && button("Done", () => setSection(undefined))}
+          <ProfileButton label="Review recalculated targets" disabled={busy} onPress={() => { void reviewEstimate(); }} />}
+        {logged && <ProfileButton label="Done" disabled={busy} onPress={() => setSection(undefined)} />}
+        {error && <Text accessibilityRole="alert" className="text-red-700">{error}</Text>}
+        {!logged && <ProfileButton label={busy ? "Saving…" : "Save weight"} disabled={busy} onPress={() => { void handleSave(); }} />}
+        <Text accessibilityRole="header" className="text-lg font-bold text-[#102127]">Weight History</Text>
+        {!history.length && !historyLoading && !historyError &&
+          <Text className="text-forest-deep">No weights logged yet.</Text>}
+        {history.map(entry => <Pressable key={entry.loggedOn} accessibilityRole="button"
+          accessibilityHint="Edit this weigh-in" disabled={busy} onPress={() => {
+            setForm({ loggedOn: entry.loggedOn, weightKg: String(entry.weightKg) });
+            setLogged(undefined);
+            setError("");
+            scrollRef.current?.scrollTo({ y: 0, animated: true });
+          }}
+          className="flex-row items-center justify-between gap-3 rounded-xl border border-forest/20 p-4">
+          <Text className="flex-1 text-forest-deep">{dayLabel(entry.loggedOn)}</Text>
+          <Text className="font-bold text-forest-deep">{number(entry.weightKg)} kg</Text>
+        </Pressable>)}
+        {historyLoading && <Text className="text-forest-deep">Loading weigh-ins…</Text>}
+        {historyError && <Text accessibilityRole="alert" className="text-red-700">{historyError}</Text>}
+        {!historyLoading && (next || historyError) && (
+          <ProfileButton label={historyError ? "Retry history" : "Load older entries"}
+            disabled={busy} onPress={() => { void loadHistory(next ?? undefined); }} />
+        )}
       </>}
       {(section === "targets" || section === "water") && <>
         {estimate && <Text className="font-semibold text-forest">Review your estimated calories and confirm when ready.</Text>}
@@ -268,7 +304,8 @@ export default function ProfileScreen() {
           <Text className="font-semibold text-forest-deep">Scheduled · {dayLabel(target.effectiveOn)}</Text>
           <Text className="text-forest-deep">{number(target.caloriesKcal)} kcal · {target.waterMl ? number(target.waterMl) + " ml water" : "No water target"}</Text>
         </Pressable>)}
-        {field("effectiveOn", "Effective date (YYYY-MM-DD)")}
+        <ProfileDateField label="Effective date" value={form.effectiveOn} direction="future" disabled={busy}
+          onSelect={day => edit("effectiveOn", day)} />
       </>}
       {section === "targets" && <>
         <Choices label="Goal" options={goalChoices} value={form.goal} change={value => edit("goal", value)} />
@@ -290,22 +327,11 @@ export default function ProfileScreen() {
         {field("waterMl", "Daily water target (ml, optional)", { numeric: true })}
         <Text className="text-sm text-forest-deep">Leave blank to clear the water target from the effective date.</Text>
       </>}
-      {section === "history" && <>
-        {!history.length && !busy && !error &&
-          <Text className="text-forest-deep">No weights logged yet.</Text>}
-        {history.map(entry => <Pressable key={entry.loggedOn} accessibilityRole="button"
-          accessibilityHint="Edit this weigh-in" disabled={busy} onPress={() => open("weight", entry)}
-          className="flex-row items-center justify-between gap-3 rounded-xl border border-forest/20 p-4">
-          <Text className="flex-1 text-forest-deep">{dayLabel(entry.loggedOn)}</Text>
-          <Text className="font-bold text-forest-deep">{number(entry.weightKg)} kg</Text>
-        </Pressable>)}
-        {busy && <Text className="text-forest-deep">Loading weigh-ins…</Text>}
-        {next && button("Load older entries", () => { void loadHistory(next); })}
-        {error && button("Retry history", () => { void loadHistory(next ?? undefined); })}
-      </>}
-      {error && <Text accessibilityRole="alert" className="text-red-700">{error}</Text>}
-      {section !== "history" && !logged && button(busy ? "Saving…" : estimate ? "Confirm targets" : "Save",
-        () => { void handleSave(); })}
+      {section !== "weight" && error && <Text accessibilityRole="alert" className="text-red-700">{error}</Text>}
+      {section !== "weight" && (
+        <ProfileButton label={busy ? "Saving…" : estimate ? "Confirm targets" : "Save"}
+          disabled={busy} onPress={() => { void handleSave(); }} />
+      )}
     </Screen>;
   }
 
@@ -320,7 +346,6 @@ export default function ProfileScreen() {
     { id: "body", subtitle: body ? "Age " + body.age + " · " + (sexes[body.sex as keyof typeof sexes] ?? body.sex) + " · " + number(body.heightCm) + " cm" : "Add your body details" },
     { id: "weight", subtitle: weight ? number(weight.weightKg) + " kg · " + dayLabel(weight.loggedOn) : "Log a weigh-in" },
     { id: "water", subtitle: target?.waterMl ? number(target.waterMl) + " ml/day" : "Set a daily water target" },
-    { id: "history", subtitle: "View or edit past weigh-ins" },
     { id: "account", subtitle: "Update name, email or password" },
   ];
 
@@ -336,7 +361,7 @@ export default function ProfileScreen() {
     </Pressable>
     {loadError && <>
       <Text accessibilityRole="alert" className="text-red-700">{loadError}</Text>
-      {button("Retry Profile", () => { void refresh(); })}
+      <ProfileButton label="Retry Profile" disabled={busy} onPress={() => { void refresh(); }} />
     </>}
     {!profile && !loadError && <Text className="text-forest-deep">Loading profile…</Text>}
     <View className="gap-2">

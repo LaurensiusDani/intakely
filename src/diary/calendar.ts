@@ -35,8 +35,8 @@ export function dayForMonth(year: string, month: number, today: string) {
 export function monthWeeks(monthStart: string) {
   const start = new Date(monthStart);
   const leading = (start.getUTCDay() + 6) % 7;
-  const end = new Date(shiftMonth(monthStart, 1));
-  end.setUTCDate(0);
+  const end = new Date(start);
+  end.setUTCMonth(start.getUTCMonth() + 1, 0);
   const count = end.getUTCDate();
   const cells = Array.from({ length: Math.ceil((leading + count) / 7) * 7 }, (_, index) => {
     const number = index - leading + 1;
