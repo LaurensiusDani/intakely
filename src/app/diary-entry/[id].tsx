@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { SymbolView } from "expo-symbols";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, Text, TextInput, View } from "react-native";
 import { Screen } from "../../components/Screen";
@@ -85,10 +86,16 @@ export default function DiaryEntryScreen() {
   }
 
   return (
-    <Screen title="Food Details">
-      <Pressable accessibilityRole="button" disabled={busy} onPress={close} className="min-h-11 self-start justify-center">
-        <Text className="font-semibold text-forest">‹ Back to Diary</Text>
-      </Pressable>
+    <Screen
+      title="Food Details"
+      leading={
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to Diary"
+          disabled={busy} onPress={close} className="h-11 w-11 items-center justify-center">
+          <SymbolView name={{ android: "arrow_back", ios: "arrow.left", web: "arrow_back" }}
+            size={24} tintColor="#0F4D39" />
+        </Pressable>
+      }
+    >
       {entry && preview ? (
         <>
           <View className="gap-1">

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { ScrollView, Text } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-export function Screen({ title, children }: { title: string; children: ReactNode }) {
+export function Screen({ title, leading, children }: { title: string; leading?: ReactNode; children: ReactNode }) {
   return (
     <SafeAreaView edges={["top", "left", "right"]} className="flex-1 bg-cream">
       <ScrollView
@@ -10,9 +10,12 @@ export function Screen({ title, children }: { title: string; children: ReactNode
         contentContainerStyle={{ padding: 24, gap: 16 }}
         keyboardShouldPersistTaps="handled"
       >
-        <Text accessibilityRole="header" className="text-3xl font-bold text-forest-deep">
-          {title}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          {leading}
+          <Text accessibilityRole="header" className="flex-shrink text-3xl font-bold text-forest-deep">
+            {title}
+          </Text>
+        </View>
         {children}
       </ScrollView>
     </SafeAreaView>
