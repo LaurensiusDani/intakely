@@ -32,8 +32,10 @@ const macroRows = [
   { id: "fatG", label: "Fat", color: "#E8A638" },
 ] as const;
 const number = diaryNumber.format;
+const compactNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format;
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const historyDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const sectionTitle = "text-xl font-bold text-[#102127]";
 const note = "text-sm text-forest-deep";
 const card = "gap-3 rounded-2xl border border-forest/15 bg-[#FFFCF7] p-4";
@@ -51,10 +53,20 @@ function Retry({ message, onPress }: { message: string; onPress: () => void }) {
   </View>;
 }
 
+function Disclosure({ expanded, label, toggle }: { expanded: boolean; label: string; toggle: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={toggle}
+    className="min-h-11 flex-row items-center justify-between gap-2 rounded-xl bg-forest-soft px-3">
+    <Text className="font-semibold text-forest-deep">{label}</Text>
+    <Text accessible={false} className="text-lg text-forest-deep">{expanded ? "−" : "+"}</Text>
+  </Pressable>;
+}
+
 function IntakeReport({ report }: { report: Report }) {
   const [selectedDay, setSelectedDay] = useState<string>();
+  const [macroDetails, setMacroDetails] = useState(false);
   const selected = report.daily.find(day => day.day === selectedDay) ?? report.daily[report.daily.length - 1];
   const calories = report.summary.caloriesKcal;
+  const hasTargets = report.daily.some(day => day.target !== null);
   const peak = Math.max(1, ...report.daily.map(day => Math.max(day.intake.caloriesKcal ?? 0, day.target?.caloriesKcal ?? 0)));
   const first = report.daily[0].day;
   const last = report.daily[report.daily.length - 1].day;
@@ -68,7 +80,7 @@ function IntakeReport({ report }: { report: Report }) {
         ? <Text className={note}>No food logged in this period.</Text>
         : <>
           <Text className="text-3xl font-bold text-forest-deep">{number(calories.total)} kcal</Text>
-          {calories.average !== null && <Text className={note}>Avg. {number(calories.average)} kcal/day · {dayCount(calories.completeDays)} counted</Text>}
+          {calories.average !== null && <Text className={note}>Avg. {number(calories.average)} kcal/day</Text>}
         </>}
       <View className="flex-row gap-2">
         {report.daily.map(day => {
@@ -91,62 +103,90 @@ function IntakeReport({ report }: { report: Report }) {
           </Pressable>;
         })}
       </View>
-      {report.daily.some(day => day.target !== null) && <Text className={note}>Gold marks show each day’s target.</Text>}
-      <Text className={note} accessibilityLiveRegion="polite">
-        {formatDate(selected.day)} · {selected.intake.caloriesKcal === undefined ? "No food logged" : number(selected.intake.caloriesKcal) + " kcal"}
-        {selected.target ? " · Target " + number(selected.target.caloriesKcal) + " kcal" : " · No target"}
-      </Text>
+      <View className="gap-1 rounded-xl bg-forest-soft/70 px-3 py-2" accessibilityLiveRegion="polite">
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Text className="font-bold text-forest-deep">{formatDate(selected.day)}</Text>
+          <Text className="font-bold text-forest-deep">
+            {selected.intake.caloriesKcal === undefined ? "No food logged" : number(selected.intake.caloriesKcal) + " kcal"}
+          </Text>
+        </View>
+        {selected.target && <View className="flex-row items-center gap-2">
+          <View className="h-0.5 w-4 rounded-full bg-[#A36D18]" />
+          <Text className={note}>Target {number(selected.target.caloriesKcal)} kcal</Text>
+        </View>}
+        {!selected.target && <Text className={note}>
+          {hasTargets ? "No target on this day · Gold marks show targets" : "No target set for this period"}
+        </Text>}
+      </View>
     </View>
     <View className={card}>
       <Text accessibilityRole="header" className={sectionTitle}>Macros</Text>
-      {report.macroPercentages && <>
+      {report.macroPercentages && (
         <View className="h-3 flex-row overflow-hidden rounded-full">
           {macroRows.map(row => <View key={row.id} style={{
             flex: report.macroPercentages?.[row.id] ?? 0, backgroundColor: row.color,
           }} />)}
         </View>
-        <Text className={note}>Share of macro calories · {dayCount(report.macroDays)} with all macros</Text>
-      </>}
-      {macroRows.map(({ id, label, color }) => {
-        const stats = report.summary[id];
-        const share = report.macroPercentages?.[id];
-        return <View key={id} className="gap-1 border-b border-forest/10 pb-2">
-          <View className="flex-row flex-wrap items-center justify-between gap-2">
+      )}
+      {report.daysLogged === 0 && <Text className={note}>Log food to see macros.</Text>}
+      {report.daysLogged > 0 && <>
+        <Text className={note}>
+          Daily average{report.macroPercentages ? " · Share of macro calories" : ""}
+        </Text>
+        {macroRows.map(({ id, label, color }) => {
+          const stats = report.summary[id];
+          const share = report.macroPercentages?.[id];
+          return <View key={id} className="flex-row flex-wrap items-center justify-between gap-2">
             <View className="flex-row items-center gap-2">
               <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
               <Text className="font-bold text-[#102127]">{label}</Text>
             </View>
             <Text className="font-semibold text-forest-deep">
-              {stats.total === null ? "Unavailable" : number(stats.total) + " g total"}
-              {stats.total !== null && stats.completeDays < report.daysLogged ? " · Partial" : ""}
-              {share !== undefined ? " · " + number(share) + "%" : ""}
+              {stats.average === null ? "Unavailable" : compactNumber(stats.average) + " g/day"}
+              {share !== undefined ? " · " + compactNumber(share) + "%" : ""}
             </Text>
-          </View>
-          <Text className={note}>{stats.average === null ? "Average unavailable" : "Avg. " + number(stats.average) + " g/day"}
-            {" · " + stats.completeDays + " of " + report.daysLogged + " logged days counted"}
-          </Text>
-          {stats.comparableAverage !== null && stats.targetAverage !== null && <Text className={note}>
-            {number(stats.comparableAverage)} g/day vs {number(stats.targetAverage)} g/day target · {dayCount(stats.comparableDays)} with a target
-          </Text>}
-        </View>;
-      })}
-      {selected.entries > 0 && <View className="gap-1">
-        <Text className="font-semibold text-forest-deep">{formatDate(selected.day)} · Logged vs target</Text>
-        {macroRows.map(({ id, label }) => {
-          const amount = selected.intake[id];
-          return <Text key={id} className={note}>
-            {label} · {amount === undefined ? "Unavailable" : number(amount) + " g"}
-            {amount !== undefined && selected.known[id] !== selected.entries ? " (partial)" : ""}
-            {selected.target ? " · Target " + number(selected.target[id]) + " g" : ""}
-          </Text>;
+          </View>;
         })}
-      </View>}
+        {macroRows.some(row => report.summary[row.id].completeDays < report.daysLogged) &&
+          <Text className={note}>Some logged foods have missing macros.</Text>}
+        <Disclosure expanded={macroDetails} label={macroDetails ? "Hide macro details" : "Show macro details"}
+          toggle={() => setMacroDetails(current => !current)} />
+        {macroDetails && <View className="gap-3 border-t border-forest/15 pt-3">
+          {report.macroPercentages && <Text className={note}>{dayCount(report.macroDays)} with all macros.</Text>}
+          {macroRows.map(({ id, label }) => {
+            const stats = report.summary[id];
+            return <View key={id} className="gap-1">
+              <Text className="font-bold text-[#102127]">{label}</Text>
+              <Text className={note}>
+                {stats.total === null ? "Total unavailable" : number(stats.total) + " g total"}
+                {stats.total !== null && stats.completeDays < report.daysLogged ? " (partial)" : ""}
+                {" · " + stats.completeDays + " of " + report.daysLogged + " days counted"}
+              </Text>
+              {stats.comparableAverage !== null && stats.targetAverage !== null && <Text className={note}>
+                {number(stats.comparableAverage)} vs {number(stats.targetAverage)} g/day target · {dayCount(stats.comparableDays)}
+              </Text>}
+            </View>;
+          })}
+          {selected.entries > 0 && <View className="gap-1 rounded-xl bg-forest-soft/70 p-3">
+            <Text className="font-bold text-forest-deep">{formatDate(selected.day)} · Logged vs target</Text>
+            {macroRows.map(({ id, label }) => {
+              const amount = selected.intake[id];
+              return <Text key={id} className={note}>
+                {label} · {amount === undefined ? "Unavailable" : number(amount) + " g"}
+                {amount !== undefined && selected.known[id] !== selected.entries ? " (partial)" : ""}
+                {selected.target ? " · Target " + number(selected.target[id]) + " g" : ""}
+              </Text>;
+            })}
+          </View>}
+        </View>}
+      </>}
     </View>
   </>;
 }
 
 function ReportsWeight({ token, days }: { token: string; days: ReportDay[] }) {
   const [entries, setEntries] = useState<WeighIn[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
   const [goal, setGoal] = useState<number | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -192,7 +232,7 @@ function ReportsWeight({ token, days }: { token: string; days: ReportDay[] }) {
   return <View className="gap-3">
     <Text accessibilityRole="header" className={sectionTitle}>Weight</Text>
     {change !== null && <Text className="font-semibold text-forest-deep">
-      {change > 0 ? "+" : ""}{number(change)} kg in the selected period
+      {change > 0 ? "+" : ""}{number(change)} kg this period
     </Text>}
     {goal !== null && <Text className={note}>
       Goal {number(goal)} kg{latest ? " · " + number(Math.abs(goal - latest.weightKg)) + " kg from goal" : ""}
@@ -205,17 +245,20 @@ function ReportsWeight({ token, days }: { token: string; days: ReportDay[] }) {
     {!entries.length && !loading && loadedRetry === retry && !error && <Text className={note}>No weigh-ins yet. Log one in Profile.</Text>}
     {entries.length > 0 && <>
       <WeightChart entries={entries} />
-      <Text accessibilityRole="header" className="text-base font-bold text-[#102127]">Weight History</Text>
-      <View className="rounded-xl border border-forest/15 px-3">
-        {entries.map(entry => <View key={entry.loggedOn} className="min-h-11 flex-row items-center justify-between gap-3 py-2">
-          <Text className="flex-1 text-forest-deep">{dayLabel(entry.loggedOn)}</Text>
-          <Text className="font-semibold text-forest-deep">{number(entry.weightKg)} kg</Text>
-        </View>)}
-      </View>
-      {next && !loading && !error && <Pressable accessibilityRole="button" onPress={() => { void loadOlder(next); }}
-        className="min-h-11 self-start justify-center">
-        <Text className="font-bold text-forest">Load older entries</Text>
-      </Pressable>}
+      <Disclosure expanded={showHistory} label={showHistory ? "Hide weight history" : "Show weight history"}
+        toggle={() => setShowHistory(current => !current)} />
+      {showHistory && <>
+        <View className="rounded-xl border border-forest/15 px-3">
+          {entries.map(entry => <View key={entry.loggedOn} className="min-h-11 flex-row items-center justify-between gap-3 py-2">
+            <Text className="flex-1 text-forest-deep">{historyDate.format(new Date(entry.loggedOn))}</Text>
+            <Text className="font-semibold text-forest-deep">{number(entry.weightKg)} kg</Text>
+          </View>)}
+        </View>
+        {next && !loading && !error && <Pressable accessibilityRole="button" onPress={() => { void loadOlder(next); }}
+          className="min-h-11 self-start justify-center">
+          <Text className="font-bold text-forest">Load older entries</Text>
+        </Pressable>}
+      </>}
     </>}
   </View>;
 }
