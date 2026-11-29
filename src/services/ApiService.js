@@ -199,3 +199,8 @@ export function listProfileWeights(token, before) {
 export function saveProfile(token, section, body) {
   return request("/api/intakely/profile/" + section, { method: "PATCH", token, body });
 }
+
+/** @param {string} token @param {"today" | "yesterday" | "thisWeek" | "lastWeek"} period */
+export function getReport(token, period) {
+  return request("/api/intakely/reports?period=" + encodeURIComponent(period), { token });
+}
