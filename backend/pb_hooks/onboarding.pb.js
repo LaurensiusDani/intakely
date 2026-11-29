@@ -36,6 +36,7 @@ routerAdd("POST", "/api/intakely/onboarding", (e) => {
         for (const field of ["caloriesKcal", "proteinPct", "carbsPct", "fatPct", "waterMl", "goalWeightKg"]) {
             if (data[field] != null) target.set(field, data[field]);
         }
+        if (data.body != null) target.set("goal", data.body.goal);
         tx.save(target);
 
         if (data.body != null) {
