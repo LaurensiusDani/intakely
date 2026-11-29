@@ -1,6 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { Image, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Screen } from "../../components/Screen";
 import { exploreFeatures } from "../../exploreFeatures";
 
@@ -21,9 +21,12 @@ export default function ExploreFeatureScreen() {
         <SymbolView name={{ android: "arrow_back", ios: "arrow.left", web: "arrow_back" }} size={24} tintColor="#0F4D39" />
       </Pressable>
     }>
-      <View className="w-full max-w-[520px] self-center gap-4">
-        <Image source={feature.artwork} accessible={false} resizeMode="cover"
-          className="aspect-[1.5] w-full rounded-3xl" style={{ backgroundColor: feature.background }} />
+      <View className="w-full max-w-[440px] self-center items-center gap-3 rounded-3xl px-6 py-8"
+        style={{ backgroundColor: feature.background }}>
+        <View className="h-14 w-14 items-center justify-center rounded-full bg-[#FFFCF7]">
+          <SymbolView name={{ android: "schedule", ios: "clock", web: "schedule" }}
+            size={26} tintColor="#0F4D39" />
+        </View>
         <Text accessibilityRole="header" className="text-center text-2xl font-bold text-forest-deep">Coming Soon</Text>
         <Text className="text-center text-base text-forest-deep">{feature.description}</Text>
       </View>
