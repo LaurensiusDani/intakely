@@ -3,13 +3,17 @@ import { useState } from "react";
 import { Modal, Pressable, Text, TextInput, View } from "react-native";
 import { dayForMonth, dayLabel, monthLabel, monthWeeks, shiftMonth, startOfMonth } from "../diary/calendar";
 
+import type { CalendarTargetStatus } from "../diary/nutrition";
+
+const statusSymbol = { "below target": "↓", "on target": "✓", "above target": "↑" };
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export function DiaryCalendar({ selected, today, recorded, disabled, onSelect }: {
+export function DiaryCalendar({ selected, today, recorded, targetStatus, disabled, onSelect }: {
   selected: string;
   today: string;
   recorded: ReadonlySet<string>;
+  targetStatus: Record<string, { calories: CalendarTargetStatus; protein?: CalendarTargetStatus }>;
   disabled: boolean;
   onSelect: (day: string) => void;
 }) {
@@ -82,12 +86,13 @@ export function DiaryCalendar({ selected, today, recorded, disabled, onSelect }:
             const chosen = day === selected;
             const current = day === today;
             const logged = recorded.has(day);
+            const status = logged ? targetStatus[day] : undefined;
             return (
               <Pressable
                 key={day}
                 accessibilityRole="button"
                 accessibilityState={{ selected: chosen, disabled: disabled || day > today }}
-                accessibilityLabel={`${dayLabel(day)}${current ? ", today" : ""}${logged ? ", food recorded" : ""}`}
+                accessibilityLabel={`${dayLabel(day)}${current ? ", today" : ""}${logged ? ", food recorded" : ""}${status ? `, calories ${status.calories}, protein ${status.protein ?? "unknown"}` : ""}`}
                 disabled={disabled || day > today}
                 onPress={() => onSelect(day)}
                 className="h-11 flex-1 items-center justify-center disabled:opacity-40"
@@ -97,7 +102,14 @@ export function DiaryCalendar({ selected, today, recorded, disabled, onSelect }:
                     {Number(day.slice(-2))}
                   </Text>
                 </View>
-                <View className={`mt-0.5 h-1 w-1 rounded-full ${logged ? "bg-forest" : "bg-transparent"}`} />
+                <View className="mt-0.5 h-3 flex-row items-center gap-0.5">
+                  {logged && (status ? (
+                    <>
+                      <Text className="text-[9px] font-bold leading-3 text-forest-deep">C{statusSymbol[status.calories]}</Text>
+                      {status.protein && <Text className="text-[9px] font-bold leading-3 text-forest-deep">P{statusSymbol[status.protein]}</Text>}
+                    </>
+                  ) : <View className="h-1 w-1 rounded-full bg-forest" />)}
+                </View>
               </Pressable>
             );
           })}
@@ -106,6 +118,8 @@ export function DiaryCalendar({ selected, today, recorded, disabled, onSelect }:
       <View className="mt-2 flex-row flex-wrap items-center gap-x-4 gap-y-1 px-1">
         <Text className="text-xs text-forest-deep">● Food recorded</Text>
         <Text className="text-xs text-forest-deep">○ Today</Text>
+        <Text className="text-xs text-forest-deep">C Calories · P Protein</Text>
+        <Text className="text-xs text-forest-deep">↓ Below · ✓ On target · ↑ Above</Text>
       </View>
     </View>
   );

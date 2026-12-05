@@ -204,3 +204,26 @@ export function saveProfile(token, section, body) {
 export function getReport(token, period) {
   return request("/api/intakely/reports?period=" + encodeURIComponent(period), { token });
 }
+
+/** @param {string} token @param {object} body */
+export function logDiaryFood(token, body) {
+  return request("/api/intakely/diary-log", { method: "POST", token, body });
+}
+
+/** @param {string} token */
+export async function listSavedFoods(token) {
+  const items = [];
+  let page = 1;
+  do {
+    const data = await request("/api/intakely/saved-foods?page=" + page, { token });
+    items.push(...data.items);
+    page = data.nextPage;
+  } while (page !== null);
+  return items;
+}
+
+/** @param {string} token @param {string} month */
+export async function getDiaryMonthTargets(token, month) {
+  const data = await request("/api/intakely/diary-targets?month=" + encodeURIComponent(month), { token });
+  return data.targets;
+}

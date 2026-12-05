@@ -652,16 +652,26 @@
         "tags": [
           "Diary"
         ],
-        "summary": "Baca target yang berlaku pada tanggal Diary",
+        "summary": "Baca target untuk satu hari atau riwayat target satu bulan",
         "parameters": [
           {
             "name": "day",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "format": "date",
               "description": "Tanggal kalender WIB (YYYY-MM-DD). Untuk Diary, gunakan hari ini atau tanggal lampau."
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "example": "2026-12"
             }
           }
         ],
@@ -671,42 +681,80 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "target": {
-                      "oneOf": [
-                        {
-                          "type": "null"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "caloriesKcal": {
-                              "type": "number",
-                              "minimum": 0,
-                              "maximum": 100000
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "oneOf": [
+                            {
+                              "type": "null"
                             },
-                            "proteinGrams": {
-                              "type": "number"
-                            },
-                            "waterMl": {
-                              "type": [
-                                "integer",
-                                "null"
+                            {
+                              "type": "object",
+                              "properties": {
+                                "caloriesKcal": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100000
+                                },
+                                "proteinGrams": {
+                                  "type": "number"
+                                },
+                                "waterMl": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "caloriesKcal",
+                                "proteinGrams",
+                                "waterMl"
                               ]
                             }
-                          },
-                          "required": [
-                            "caloriesKcal",
-                            "proteinGrams",
-                            "waterMl"
                           ]
                         }
+                      },
+                      "required": [
+                        "target"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "targets": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "effectiveOn": {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              "caloriesKcal": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100000
+                              },
+                              "proteinGrams": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "effectiveOn",
+                              "caloriesKcal",
+                              "proteinGrams"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "targets"
                       ]
                     }
-                  },
-                  "required": [
-                    "target"
                   ]
                 }
               }
@@ -721,7 +769,8 @@
           "429": {
             "description": "Batas request Nginx terlampaui."
           }
-        }
+        },
+        "description": "Kirim day atau month. Untuk month, daftar dimulai dengan target yang berlaku pada awal bulan jika tersedia, lalu versi target berikutnya dalam bulan itu."
       }
     },
     "/api/intakely/foods": {
@@ -2382,6 +2431,335 @@
           }
         }
       }
+    },
+    "/api/intakely/diary-log": {
+      "post": {
+        "operationId": "logDiaryFood",
+        "tags": [
+          "Diary"
+        ],
+        "summary": "Catat makanan atau tambahkan porsi ke entri yang cocok",
+        "description": "Kirim ID request baru untuk setiap porsi yang sengaja ditambahkan. Untuk retry request yang sama, pakai ID dan payload yang sama. Porsi USDA atau My Foods yang identitas serta referensi nutrisinya cocok digabung hanya untuk akun, tanggal, dan meal yang sama. Untuk membuat makanan privat baru, kirim saveForLater: true dengan data manual.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]{15}$"
+                      },
+                      "loggedOn": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "meal": {
+                        "type": "string",
+                        "enum": [
+                          "breakfast",
+                          "lunch",
+                          "dinner",
+                          "snacks"
+                        ]
+                      },
+                      "quantity": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 100000
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "serving",
+                          "g",
+                          "ml"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "referenceUnit": {
+                        "type": "string",
+                        "enum": [
+                          "serving",
+                          "g",
+                          "ml"
+                        ]
+                      },
+                      "referenceQuantity": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 100000
+                      },
+                      "referenceCaloriesKcal": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "referenceProteinG": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "referenceCarbsG": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "referenceFatG": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "fdcId": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "servingQuantity": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 100000
+                      },
+                      "servingLabel": {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      "saveForLater": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "loggedOn",
+                      "meal",
+                      "quantity",
+                      "unit",
+                      "name",
+                      "referenceQuantity",
+                      "referenceCaloriesKcal"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]{15}$"
+                      },
+                      "loggedOn": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "meal": {
+                        "type": "string",
+                        "enum": [
+                          "breakfast",
+                          "lunch",
+                          "dinner",
+                          "snacks"
+                        ]
+                      },
+                      "quantity": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 100000
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "serving",
+                          "g",
+                          "ml"
+                        ]
+                      },
+                      "savedFoodId": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]{15}$"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "loggedOn",
+                      "meal",
+                      "quantity",
+                      "unit",
+                      "savedFoodId"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "example": {
+                "id": "1234567890abcde",
+                "loggedOn": "2026-12-05",
+                "meal": "breakfast",
+                "quantity": 2,
+                "unit": "serving",
+                "name": "Homemade oats",
+                "referenceUnit": "serving",
+                "referenceQuantity": 1,
+                "referenceCaloriesKcal": 120,
+                "referenceProteinG": 6,
+                "saveForLater": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input tidak valid atau porsi melebihi batas."
+          },
+          "401": {
+            "description": "Butuh token akun yang valid."
+          },
+          "404": {
+            "description": "Makanan tersimpan tidak ditemukan atau entri yang sebelumnya dicatat sudah dihapus."
+          },
+          "429": {
+            "description": "Batas request Nginx terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/saved-foods": {
+      "get": {
+        "operationId": "listSavedFoods",
+        "tags": [
+          "Foods"
+        ],
+        "summary": "Daftar makanan privat untuk akun aktif",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]{15}$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "referenceUnit": {
+                            "type": "string",
+                            "enum": [
+                              "serving",
+                              "g",
+                              "ml"
+                            ]
+                          },
+                          "referenceQuantity": {
+                            "type": "number",
+                            "minimum": 0.001,
+                            "maximum": 100000
+                          },
+                          "referenceCaloriesKcal": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100000
+                          },
+                          "referenceProteinG": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 100000,
+                            "description": "-1 berarti nilai makro tidak tersedia."
+                          },
+                          "referenceCarbsG": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 100000,
+                            "description": "-1 berarti nilai makro tidak tersedia."
+                          },
+                          "referenceFatG": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 100000,
+                            "description": "-1 berarti nilai makro tidak tersedia."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "referenceUnit",
+                          "referenceQuantity",
+                          "referenceCaloriesKcal",
+                          "referenceProteinG",
+                          "referenceCarbsG",
+                          "referenceFatG"
+                        ]
+                      }
+                    },
+                    "nextPage": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextPage"
+                  ]
+                },
+                "example": {
+                  "items": [],
+                  "nextPage": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input tidak valid atau porsi melebihi batas."
+          },
+          "401": {
+            "description": "Butuh token akun yang valid."
+          },
+          "429": {
+            "description": "Batas request Nginx terlampaui."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2516,6 +2894,18 @@
             "type": "integer",
             "minimum": 0,
             "description": "ID USDA FoodData Central sumber nilai gizi. 0 untuk makanan yang dicatat manual."
+          },
+          "savedFoodId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9]{15}$"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "description": "ID My Foods, jika ada."
           }
         },
         "required": [

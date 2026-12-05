@@ -6,9 +6,9 @@ import { DiaryCalendar } from "../../components/DiaryCalendar";
 import { Screen } from "../../components/Screen";
 import { WaterTracker } from "../../components/WaterTracker";
 import { dayLabel, shiftMonth, startOfMonth, todayInJakarta } from "../../diary/calendar";
-import { dailyProtein, diaryNumber, macroFields, parseDiaryDecimal, portionText, validPortionQuantity, type DiaryTarget, type Entry } from "../../diary/nutrition";
+import { calorieTargetStatus, type CalendarTargetStatus, dailyProtein, diaryNumber, macroFields, parseDiaryDecimal, portionText, validPortionQuantity, type DiaryTarget, type Entry } from "../../diary/nutrition";
 import { createDiaryRecordId } from "../../diary/recordId";
-import { createEntry, getDiaryTarget, listDiaryMonth } from "../../services/ApiService";
+import { getDiaryMonthTargets, getDiaryTarget, listDiaryMonth, logDiaryFood } from "../../services/ApiService";
 import { useSession } from "../../session";
 
 const meals = [
@@ -38,6 +38,8 @@ export default function DiaryScreen() {
   const [unit, setUnit] = useState<Entry["unit"]>("serving");
   const [referenceAmount, setReferenceAmount] = useState("1");
   const [consumedAmount, setConsumedAmount] = useState("1");
+  const [saveForLater, setSaveForLater] = useState(false);
+  const [monthTargets, setMonthTargets] = useState<{ month: string; revision: number; targets: (Pick<DiaryTarget, "caloriesKcal" | "proteinGrams"> & { effectiveOn: string })[] }>();
   const [macros, setMacros] = useState<Partial<Record<MacroField, string>>>({});
   const [targetResult, setTargetResult] = useState<{ day: string; revision: number; target: DiaryTarget | null; failed?: boolean }>();
   const [items, setItems] = useState<Entry[]>([]);
@@ -77,6 +79,17 @@ export default function DiaryScreen() {
       .catch(() => { if (active) setTargetResult({ day, revision: refresh, target: null, failed: true }); });
     return () => { active = false; };
   }, [day, token, refresh]));
+
+  useFocusEffect(useCallback(() => {
+    if (!token) return;
+    let active = true;
+    void getDiaryMonthTargets(token, monthStart.slice(0, 7))
+      .then(targets => {
+        if (active) setMonthTargets({ month: monthStart, revision: refresh, targets: targets.slice().reverse() });
+      })
+      .catch(() => { if (active) setMonthTargets(undefined); });
+    return () => { active = false; };
+  }, [monthStart, token, refresh]));
 
   const reload = useCallback(() => {
     setLoading(true);
@@ -136,8 +149,8 @@ export default function DiaryScreen() {
     try {
       const id = draftIds.current.get(day) ?? createDiaryRecordId();
       draftIds.current.set(day, id);
-      const saved = await createEntry(token, {
-        id, owner, loggedOn: day, meal: meal.id, name: name.trim(),
+      const saved = await logDiaryFood(token, {
+        id, loggedOn: day, meal: meal.id, name: name.trim(), saveForLater,
         quantity, unit, caloriesKcal, referenceQuantity, referenceCaloriesKcal, ...nutrition,
       });
       draftIds.current.clear();
@@ -147,6 +160,7 @@ export default function DiaryScreen() {
       setReferenceAmount("1");
       setConsumedAmount("1");
       setMacros({});
+      setSaveForLater(false);
       setExpandedMeal(meal.id);
       setItems((current) => [...current.filter((item) => item.id !== saved.id), saved]);
       if (loadError) reload();
@@ -165,6 +179,20 @@ export default function DiaryScreen() {
   const selectedTarget = targetResult?.day === day && targetResult.revision === refresh ? targetResult : undefined;
   const target = selectedTarget?.target;
   const protein = dailyProtein(dayItems, target?.proteinGrams ?? null);
+  const calendarStatus: Record<string, { calories: CalendarTargetStatus; protein?: CalendarTargetStatus }> = {};
+  for (const date of recorded) {
+    const target = monthTargets?.month === monthStart && monthTargets.revision === refresh
+      ? monthTargets.targets.find((candidate) => candidate.effectiveOn <= date) : undefined;
+    if (!target) continue;
+    const entries = items.filter(item => item.loggedOn === date);
+    const proteinForDay = dailyProtein(entries, target.proteinGrams);
+    calendarStatus[date] = {
+      calories: calorieTargetStatus(entries.reduce((sum, item) => sum + item.caloriesKcal, 0), target.caloriesKcal),
+      ...(proteinForDay.partial ? {} : {
+        protein: proteinForDay.recordedGrams >= target.proteinGrams ? "on target" : "below target",
+      }),
+    };
+  }
   const ready = !loading && !loadError;
   const targetNote = selectedTarget?.failed ? "Target unavailable"
     : selectedTarget ? "No target set" : "Loading target…";
@@ -173,7 +201,9 @@ export default function DiaryScreen() {
       label: "Calories",
       icon: calorieIcon,
       value: `${diaryNumber.format(total)} kcal`,
-      note: target ? `of ${diaryNumber.format(target.caloriesKcal)} kcal` : targetNote,
+      note: target
+        ? `of ${diaryNumber.format(target.caloriesKcal)} kcal · ${diaryNumber.format(Math.abs(target.caloriesKcal - total))} kcal ${total > target.caloriesKcal ? "over" : "left"}`
+        : targetNote,
       progress: target && target.caloriesKcal > 0 ? total / target.caloriesKcal : null,
       consumed: total,
       goal: target?.caloriesKcal,
@@ -181,10 +211,10 @@ export default function DiaryScreen() {
     {
       label: "Protein",
       icon: proteinIcon,
-      value: protein.leftGrams === null
+      value: protein.partial && !protein.known ? "Unavailable" : protein.leftGrams === null
         ? `${diaryNumber.format(protein.recordedGrams)} g`
         : `${diaryNumber.format(protein.leftGrams)} g left`,
-      note: protein.partial ? "Known protein · incomplete"
+      note: protein.partial ? (protein.known ? "Known protein · incomplete" : "No protein data")
         : target ? `of ${diaryNumber.format(target.proteinGrams)} g` : targetNote,
       progress: !protein.partial && target && target.proteinGrams > 0
         ? protein.recordedGrams / target.proteinGrams : null,
@@ -195,7 +225,7 @@ export default function DiaryScreen() {
 
   return (
     <Screen title="Diary">
-      <DiaryCalendar selected={day} today={todayInJakarta()} recorded={recorded} disabled={saving} onSelect={selectDay} />
+      <DiaryCalendar selected={day} today={todayInJakarta()} recorded={recorded} targetStatus={calendarStatus} disabled={saving} onSelect={selectDay} />
       <View className="gap-2">
         <Text className="text-sm font-medium text-forest-deep">{dayLabel(day)}</Text>
         <View className="flex-row gap-2">
@@ -227,6 +257,10 @@ export default function DiaryScreen() {
       {meals.map((group) => {
         const expanded = expandedMeal === group.id;
         const groupItems = dayItems.filter((item) => item.meal === group.id);
+        const mealProtein = dailyProtein(groupItems, null);
+        const mealProteinText = mealProtein.known
+          ? `${diaryNumber.format(mealProtein.recordedGrams)} g protein${mealProtein.partial ? " (partial)" : ""}`
+          : "Protein unavailable";
         return (
           <View key={group.id} className="rounded-2xl border border-forest/15 bg-[#FFFCF7]">
             <Pressable accessibilityRole="button" accessibilityHint="Search foods for this meal" disabled={saving}
@@ -241,7 +275,7 @@ export default function DiaryScreen() {
                 <Text className="text-lg font-bold text-[#102127]">{group.label}</Text>
                 {!loading && !loadError && (
                   <Text className="text-sm text-forest-deep">
-                    {groupItems.length ? `${diaryNumber.format(groupItems.reduce((sum, item) => sum + item.caloriesKcal, 0))} kcal` : "No food recorded"}
+                    {groupItems.length ? `${diaryNumber.format(groupItems.reduce((sum, item) => sum + item.caloriesKcal, 0))} kcal · ${mealProteinText}` : "No food recorded"}
                   </Text>
                 )}
               </View>
@@ -334,6 +368,12 @@ export default function DiaryScreen() {
         {validPortions && validCalories && caloriesKcal <= 100000 && (
           <Text className="font-semibold text-forest-deep">{diaryNumber.format(caloriesKcal)} kcal to log</Text>
         )}
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: saveForLater }}
+          onPress={() => { draftIds.current.clear(); setSaveForLater(!saveForLater); }} disabled={saving}
+          className="min-h-11 flex-row items-center gap-3">
+          <Text className="text-lg font-bold text-forest">{saveForLater ? "☑" : "☐"}</Text>
+          <Text className="font-medium text-forest-deep">Save to My Foods</Text>
+        </Pressable>
         {saveError ? <Text accessibilityRole="alert" className="text-red-700">{saveError}</Text> : null}
         <Pressable accessibilityRole="button" onPress={addFood} disabled={saving || loading}
           className="items-center rounded-xl bg-forest p-4 disabled:opacity-65">
