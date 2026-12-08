@@ -1,35 +1,37 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { SymbolView } from "expo-symbols";
-import { Pressable, Text, View } from "react-native";
-import { Screen } from "../../components/Screen";
-import { exploreFeatures } from "../../exploreFeatures";
+import { ActivityRoutes } from "../../explore/ActivityRoutes";
+import { LocalTrails } from "../../explore/LocalTrails";
+import type { NearbyStop } from "../../explore/trailTypes";
+
+function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/explore");
+}
+
+function openStopRoute(stop: NearbyStop) {
+  router.push({
+    pathname: "/explore-feature/[feature]",
+    params: {
+      feature: "activity-routes",
+      destinationLat: String(stop.point.lat),
+      destinationLng: String(stop.point.lng),
+      destinationName: stop.name,
+    },
+  });
+}
 
 export default function ExploreFeatureScreen() {
-  const { feature: id } = useLocalSearchParams<{ feature: string }>();
-  const feature = exploreFeatures.find(item => item.id === id);
-  if (!feature) return <Redirect href="/explore" />;
+  const { feature, destinationLat, destinationLng, destinationName } = useLocalSearchParams<{
+    feature: string; destinationLat?: string; destinationLng?: string; destinationName?: string;
+  }>();
 
-  function goBack() {
-    if (router.canGoBack()) router.back();
-    else router.replace("/explore");
-  }
+  if (feature === "local-trails") return <LocalTrails goBack={goBack} estimateRoute={openStopRoute} />;
+  if (feature !== "activity-routes") return <Redirect href="/explore" />;
 
-  return (
-    <Screen title={feature.title} leading={
-      <Pressable accessibilityRole="button" accessibilityLabel="Back to Explore"
-        onPress={goBack} className="h-11 w-11 items-center justify-center">
-        <SymbolView name={{ android: "arrow_back", ios: "arrow.left", web: "arrow_back" }} size={24} tintColor="#0F4D39" />
-      </Pressable>
-    }>
-      <View className="w-full max-w-[440px] self-center items-center gap-3 rounded-3xl px-6 py-8"
-        style={{ backgroundColor: feature.background }}>
-        <View className="h-14 w-14 items-center justify-center rounded-full bg-[#FFFCF7]">
-          <SymbolView name={{ android: "schedule", ios: "clock", web: "schedule" }}
-            size={26} tintColor="#0F4D39" />
-        </View>
-        <Text accessibilityRole="header" className="text-center text-2xl font-bold text-forest-deep">Coming Soon</Text>
-        <Text className="text-center text-base text-forest-deep">{feature.description}</Text>
-      </View>
-    </Screen>
-  );
+  const lat = typeof destinationLat === "string" && destinationLat.trim() ? Number(destinationLat) : NaN;
+  const lng = typeof destinationLng === "string" && destinationLng.trim() ? Number(destinationLng) : NaN;
+  const destination = Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined;
+  const name = typeof destinationName === "string" ? destinationName.trim().slice(0, 160) : undefined;
+  return <ActivityRoutes key={destination ? lat + "," + lng + ":" + name : "manual"} backToExplore={goBack}
+    initialDestination={destination} initialDestinationName={name} />;
 }

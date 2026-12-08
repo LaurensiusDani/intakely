@@ -27,3 +27,18 @@ Diary adalah inti pencatatan. Food Catalog memasok referensi nutrisi ke Diary da
 - pb_migrations/ menyimpan riwayat skema. Docker Compose memasang pb_hooks, src, dan pb_migrations di bawah /pb.
 
 Saat memperbarui STB dari layout lama, salin compose.yaml beserta backend/ terbaru sebelum membuat ulang service pocketbase. Verifikasi route yang memuat modul, misalnya Reports dengan akun demo dan Compare dengan kunci mitra.
+
+## Activity Routes
+
+Set FULLYFILLED_API_KEY in the private STB .env before recreating PocketBase and the gateway with the updated Compose file. Both POST routes under /api/intakely/explore/activity-routes require a PocketBase user session. The estimate route sends origin, destination and weightKg to FullyFilled. The terrain route sends only the two coordinates. Send each point as {lat, lng}.
+
+Verify an estimate with a demo account, then test the route preview and map handoff in Expo Go. For a standalone Android APK, set GOOGLE_MAPS_ANDROID_API_KEY in the build environment and restrict that Maps SDK key to the Android package and signing certificate. This key is separate from FULLYFILLED_API_KEY.
+
+## Local Trails
+
+Set NUSAJALUR_API_KEY in the private STB .env and recreate PocketBase and the gateway with the updated Compose file. Both Intakely routes require a PocketBase user session.
+
+- GET /api/intakely/explore/local-trails accepts optional min_kcal and max_kcal and returns measured trail summaries.
+- POST /api/intakely/explore/local-trails/nearby accepts lat, lng and optional radiusM (1000 by default). The backend translates lng to Nusajalur's lon. Distances are straight-line. The mobile app passes the selected stop's coordinates to Activity Routes.
+
+Verify the live catalog, location access and nearby results on the STB and in Expo Go. Use the nearby estimate button to verify the stop's name and coordinates are carried into the Activity Routes form.

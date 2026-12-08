@@ -8,6 +8,8 @@ services:
     cpus: 0.5
     mem_limit: 256m
     environment:
+      FULLYFILLED_API_KEY: "${FULLYFILLED_API_KEY:-}"
+      NUSAJALUR_API_KEY: "${NUSAJALUR_API_KEY:-}"
       USDA_API_KEY: "${USDA_API_KEY:-}"
       INTAKELY_PARTNER_KEY_HASHES: "${INTAKELY_PARTNER_KEY_HASHES:-}"
     volumes:
