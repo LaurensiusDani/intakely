@@ -15,4 +15,5 @@ export type ActivityMapProps = {
   selected?: RoutePoint;
   center?: RoutePoint;
   onSelect?: (point: RoutePoint) => void;
+  preview?: boolean;
 };
