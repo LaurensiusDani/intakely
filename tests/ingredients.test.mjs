@@ -29,7 +29,7 @@ function lookup(key, query, hashes = [sha256(first), sha256(second)]) {
     },
   };
   const partner = { exports: {} };
-  runInNewContext(readFileSync(new URL("../backend/pb_hooks/partner.js", import.meta.url), "utf8"), { ...context, module: partner });
+  runInNewContext(readFileSync(new URL("../backend/src/infrastructure/auth/partner-key.js", import.meta.url), "utf8"), { ...context, module: partner });
   runInNewContext(hook, { ...context, __hooks: ".", require: () => partner.exports });
   return route({
     request: { header: new Headers({ "X-API-Key": key }), url: { query: () => new URLSearchParams({ q: query }) } },

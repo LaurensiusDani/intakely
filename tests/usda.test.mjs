@@ -3,12 +3,16 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-const source = readFileSync(new URL("../backend/pb_hooks/usda.js", import.meta.url), "utf8");
 function catalog(send) {
-    const module = { exports: {} };
-    runInNewContext(source, { module, $os: { getenv: () => "test" }, $http: { send },
-        ApiError: Error, BadRequestError: Error, NotFoundError: Error });
-    return module.exports;
+    const context = { $os: { getenv: () => "test" }, $http: { send },
+        ApiError: Error, BadRequestError: Error, NotFoundError: Error };
+    function load(path) {
+        const module = { exports: {} };
+        const source = readFileSync(new URL(path, import.meta.url), "utf8");
+        runInNewContext(source, { ...context, module, __hooks: "../backend/pb_hooks", require: load });
+        return module.exports;
+    }
+    return load("../backend/src/application/catalog/ingredients.js");
 }
 
 test("search cleans input and preserves alternatives, zero, missing macros and kcal units", () => {

@@ -12,6 +12,7 @@ services:
       INTAKELY_PARTNER_KEY_HASHES: "${INTAKELY_PARTNER_KEY_HASHES:-}"
     volumes:
       - pocketbase_data:/pb/pb_data
+      - ./backend/src:/pb/src:ro
       - ./backend/pb_hooks:/pb/pb_hooks:ro
       - ./backend/pb_migrations:/pb/pb_migrations:ro
     healthcheck:

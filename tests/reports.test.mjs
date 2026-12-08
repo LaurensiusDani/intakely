@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { periodDays, summarize } from "../backend/pb_hooks/reports.js";
-import { amountInReferenceUnit } from "../backend/pb_hooks/diary.js";
+import { periodDays, summarize } from "../backend/src/domain/reports/nutrition-summary.js";
+import { amountInReferenceUnit } from "../backend/src/domain/diary/portion.js";
 
 test("report periods switch at WIB midnight and weeks start on Monday", () => {
   const beforeMonday = Date.parse("2026-11-29T16:59:00Z");

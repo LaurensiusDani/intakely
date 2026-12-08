@@ -1,7 +1,7 @@
 routerAdd("GET", "/api/v1/ingredients", (e) => {
-    require(__hooks + "/partner.js").authorize(e);
+    require(__hooks + "/../src/infrastructure/auth/partner-key.js").authorize(e);
     if ($os.getenv("USDA_API_KEY")) {
-        return e.json(200, require(__hooks + "/usda.js").search(e.request.url.query().get("q")));
+        return e.json(200, require(__hooks + "/../src/application/catalog/ingredients.js").search(e.request.url.query().get("q")));
     }
 
     const query = e.request.url.query().get("q").trim().toLowerCase();

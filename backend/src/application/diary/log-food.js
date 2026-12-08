@@ -1,4 +1,5 @@
-const { amountInReferenceUnit, entryValues, validQuantity, validDiaryDate, scaledCalories } = require(__hooks + "/diary.js");
+const { entryValues } = require(__hooks + "/../src/application/diary/entry-values.js");
+const { amountInReferenceUnit, validQuantity, validDiaryDate, scaledCalories } = require(__hooks + "/../src/domain/diary/portion.js");
 const nutritionFields = ["referenceUnit", "referenceQuantity", "referenceCaloriesKcal", "referenceProteinG", "referenceCarbsG", "referenceFatG"];
 const recordId = /^[a-z0-9]{15}$/;
 const meals = ["breakfast", "lunch", "dinner", "snacks"];
@@ -16,11 +17,11 @@ function savedFood(record) {
     };
 }
 
-function listSavedFoods(e) {
-    const page = Number(e.request.url.query().get("page") || 1);
+function listSavedFoods(app, owner, pageValue) {
+    const page = Number(pageValue || 1);
     if (!Number.isInteger(page) || page < 1 || page > 10000) throw new BadRequestError("Invalid page.");
-    const rows = e.app.findRecordsByFilter("saved_foods", "owner = {:owner}", "name,id", 51, (page - 1) * 50, { owner: e.auth.id });
-    return e.json(200, { items: rows.slice(0, 50).map(savedFood), nextPage: rows.length > 50 ? page + 1 : null });
+    const rows = app.findRecordsByFilter("saved_foods", "owner = {:owner}", "name,id", 51, (page - 1) * 50, { owner });
+    return { items: rows.slice(0, 50).map(savedFood), nextPage: rows.length > 50 ? page + 1 : null };
 }
 
 function mergePortion(record, values, quantity, unit) {
@@ -40,8 +41,7 @@ function mergePortion(record, values, quantity, unit) {
     record.set("caloriesKcal", calories);
 }
 
-function logFood(e) {
-    const data = e.requestInfo().body;
+function logFood(app, owner, data) {
     const { id, loggedOn, meal, quantity, unit, savedFoodId, saveForLater } = data;
     if (typeof id !== "string" || !recordId.test(id) || !validDiaryDate(loggedOn) || !meals.includes(meal)) {
         throw new BadRequestError("Choose a valid date, meal and entry ID.");
@@ -49,12 +49,11 @@ function logFood(e) {
     if (savedFoodId != null && (typeof savedFoodId !== "string" || !recordId.test(savedFoodId) || saveForLater === true)) {
         throw new BadRequestError("Choose a valid saved food.");
     }
-    const owner = e.auth.id;
     const fields = ["id", "loggedOn", "meal", "quantity", "unit", "savedFoodId", "saveForLater",
         "name", "fdcId", ...nutritionFields, "caloriesKcal", "servingQuantity", "servingLabel"];
     const fingerprint = $security.sha256(JSON.stringify(fields.map(field => data[field])));
     let logged;
-    e.app.runInTransaction(app => {
+    app.runInTransaction(app => {
         const previous = owned(app, "diary_log_requests", owner, id);
         if (previous) {
             if (previous.getString("fingerprint") !== fingerprint) throw new BadRequestError("This save ID has already been used.");
@@ -115,7 +114,7 @@ function logFood(e) {
         receipt.set("fingerprint", fingerprint);
         app.save(receipt);
     });
-    return e.json(200, logged);
+    return logged;
 }
 
 module.exports = { listSavedFoods, logFood };

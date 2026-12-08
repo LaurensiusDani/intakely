@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dailyProtein, entryUnits, nutritionAtQuantity, parseDiaryDecimal, portionText, quantityInUnit, validPortionQuantity } from "../src/diary/nutrition.ts";
 import { createDiaryRecordId } from "../src/diary/recordId.ts";
-import { amountInReferenceUnit, referenceForEntry, scaledCalories } from "../backend/pb_hooks/diary.js";
+import { amountInReferenceUnit, referenceForEntry, scaledCalories } from "../backend/src/domain/diary/portion.js";
 
 const chicken = { name: "Dada Ayam", quantity: 1, unit: "serving", caloriesKcal: 20 };
 
