@@ -17,11 +17,11 @@ export function setUnauthorizedHandler(handler) {
 
 /**
  * @param {string} path
- * @param {{ method?: string, body?: object, token?: string }} options
+ * @param {{ method?: string, body?: object, token?: string, timeoutMs?: number }} options
  */
-async function request(path, { method = "GET", body, token } = {}) {
+async function request(path, { method = "GET", body, token, timeoutMs = 10000 } = {}) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(baseUrl + path, {
@@ -39,7 +39,7 @@ async function request(path, { method = "GET", body, token } = {}) {
       onUnauthorized(token);
     }
     if (response.status === 429) {
-      throw new Error("Too many requests. Wait a moment and try again.");
+      throw Object.assign(new Error("Too many requests. Wait a moment and try again."), { status: 429 });
     }
 
     const data = await response.json().catch(() => null);
@@ -47,7 +47,8 @@ async function request(path, { method = "GET", body, token } = {}) {
       const fieldError = Object.values(data?.data ?? {}).find(
         (field) => field?.message,
       );
-      throw new Error(fieldError?.message ?? data?.message ?? "The service is unavailable. Try again.");
+      throw Object.assign(new Error(fieldError?.message ?? data?.message ?? "The service is unavailable. Try again."),
+        { status: response.status });
     }
     return data;
   } catch (error) {
@@ -203,4 +204,59 @@ export function saveProfile(token, section, body) {
 /** @param {string} token @param {"today" | "yesterday" | "thisWeek" | "lastWeek"} period */
 export function getReport(token, period) {
   return request("/api/intakely/reports?period=" + encodeURIComponent(period), { token });
+}
+
+/** @param {string} token @param {object} body */
+export function logDiaryFood(token, body) {
+  return request("/api/intakely/diary-log", { method: "POST", token, body });
+}
+
+/** @param {string} token */
+export async function listSavedFoods(token) {
+  const items = [];
+  let page = 1;
+  do {
+    const data = await request("/api/intakely/saved-foods?page=" + page, { token });
+    items.push(...data.items);
+    page = data.nextPage;
+  } while (page !== null);
+  return items;
+}
+
+/** @param {string} token @param {string} month */
+export async function getDiaryMonthTargets(token, month) {
+  const data = await request("/api/intakely/diary-targets?month=" + encodeURIComponent(month), { token });
+  return data.targets;
+}
+
+/** @param {string} token @param {import("../explore/activityTypes").RouteInput} body
+ * @returns {Promise<import("../explore/activityTypes").RouteEstimate>}
+ */
+export function getActivityEstimate(token, body) {
+  return request("/api/intakely/explore/activity-routes/estimate", { method: "POST", token, body, timeoutMs: 17000 });
+}
+
+/** @param {string} token @param {import("../explore/activityTypes").RoutePoints} body
+ * @returns {Promise<{terrain: import("../explore/activityTypes").RouteTerrain}>}
+ */
+export function getActivityTerrain(token, body) {
+  return request("/api/intakely/explore/activity-routes/terrain", { method: "POST", token, body, timeoutMs: 17000 });
+}
+
+/** @param {string} token @param {import("../explore/trailTypes").TrailFilters} filters
+ * @returns {Promise<{trails: import("../explore/trailTypes").LocalTrail[]}>}
+ */
+export function getLocalTrails(token, { minKcal, maxKcal }) {
+  const params = new URLSearchParams();
+  if (minKcal !== undefined) params.set("min_kcal", String(minKcal));
+  if (maxKcal !== undefined) params.set("max_kcal", String(maxKcal));
+  const query = params.toString();
+  return request("/api/intakely/explore/local-trails" + (query ? "?" + query : ""), { token });
+}
+
+/** @param {string} token @param {import("../explore/activityTypes").RoutePoint & {radiusM: number}} body
+ * @returns {Promise<{stops: import("../explore/trailTypes").NearbyStop[]}>}
+ */
+export function getNearbyStops(token, body) {
+  return request("/api/intakely/explore/local-trails/nearby", { method: "POST", token, body });
 }

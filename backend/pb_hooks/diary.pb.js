@@ -1,36 +1,22 @@
 onRecordCreateRequest((e) => {
-    const { referenceForEntry } = require(__hooks + "/diary.js");
+    const { entryValues } = require(__hooks + "/../src/application/diary/entry-values.js");
     const data = e.requestInfo().body;
-    const reference = referenceForEntry(data);
-    if (!reference) {
-        throw new BadRequestError("Enter valid reference calories and portion amounts.");
-    }
-
-    e.record.set("referenceQuantity", reference.quantity);
-    e.record.set("referenceCaloriesKcal", reference.calories);
-    e.record.set("referenceUnit", reference.unit);
-    e.record.set("servingQuantity", reference.servingQuantity);
-    const servingLabel = typeof data.servingLabel === "string" ? data.servingLabel.trim() : "";
-    if (servingLabel.length > 100) throw new BadRequestError("Serving labels can have up to 100 characters.");
-    e.record.set("servingLabel", reference.servingQuantity ? servingLabel : "");
-    if (data.fdcId != null && !(Number.isInteger(data.fdcId) && data.fdcId > 0)) {
-        throw new BadRequestError("Choose a food from the search results.");
-    }
-    e.record.set("fdcId", data.fdcId ?? 0);
-    for (const field of ["referenceProteinG", "referenceCarbsG", "referenceFatG"]) {
-        const amount = data[field];
-        if (amount != null && (!Number.isFinite(amount) || amount < 0 || amount > 100000)) {
-            throw new BadRequestError("Enter valid macro amounts or leave them blank.");
-        }
-        // PocketBase number fields default to zero, so -1 represents an unavailable macro.
-        e.record.set(field, amount == null ? -1 : amount);
-    }
-    e.record.set("caloriesKcal", reference.consumedCalories);
+    for (const [field, value] of Object.entries(entryValues(data))) e.record.set(field, value);
+    e.record.set("savedFoodId", "");
     return e.next();
 }, "diary_entries");
 
+routerAdd("POST", "/api/intakely/diary-log", (e) => {
+    const { logFood } = require(__hooks + "/../src/application/diary/log-food.js");
+    return e.json(200, logFood(e.app, e.auth.id, e.requestInfo().body));
+}, $apis.requireAuth("users"));
+routerAdd("GET", "/api/intakely/saved-foods", (e) => {
+    const { listSavedFoods } = require(__hooks + "/../src/application/diary/log-food.js");
+    return e.json(200, listSavedFoods(e.app, e.auth.id, e.request.url.query().get("page")));
+}, $apis.requireAuth("users"));
+
 onRecordUpdateRequest((e) => {
-    const { validQuantity, scaledCalories, amountInReferenceUnit } = require(__hooks + "/diary.js");
+    const { validQuantity, scaledCalories, amountInReferenceUnit } = require(__hooks + "/../src/domain/diary/portion.js");
     const data = e.requestInfo().body;
     const keys = Object.keys(data);
     if (!keys.includes("quantity") || keys.some((key) => key !== "quantity" && key !== "unit") || !validQuantity(data.quantity)) {
@@ -51,7 +37,7 @@ onRecordUpdateRequest((e) => {
 }, "diary_entries");
 
 onRecordValidate((e) => {
-    const { validDiaryDate } = require(__hooks + "/diary.js");
+    const { validDiaryDate } = require(__hooks + "/../src/domain/diary/portion.js");
     if (!validDiaryDate(e.record.getString("loggedOn"))) {
         throw new BadRequestError("Choose a valid date through today (WIB).");
     }
@@ -64,21 +50,6 @@ onRecordValidate((e) => {
 }, "diary_entries");
 
 routerAdd("GET", "/api/intakely/diary-targets", (e) => {
-    const { validDiaryDate } = require(__hooks + "/diary.js");
-    const day = e.request.url.query().get("day");
-    if (!validDiaryDate(day)) throw new BadRequestError("Choose a valid date through today (WIB).");
-
-    const targets = e.app.findRecordsByFilter(
-        "nutrition_targets", "owner = {:owner} && effectiveOn <= {:day}", "-effectiveOn", 1, 0, { owner: e.auth.id, day },
-    );
-    const target = targets[0];
-    if (!target) return e.json(200, { target: null });
-    const caloriesKcal = target.getFloat("caloriesKcal");
-    return e.json(200, {
-        target: {
-            caloriesKcal,
-            proteinGrams: caloriesKcal * target.getFloat("proteinPct") / 400,
-            waterMl: target.getInt("waterMl") || null,
-        },
-    });
+    const { targets } = require(__hooks + "/../src/application/diary/targets.js");
+    return e.json(200, targets(e.app, e.auth.id, e.request.url.query()));
 }, $apis.requireAuth("users"));

@@ -3,6 +3,7 @@
 Intakely adalah aplikasi Android untuk mencatat makanan, kalori, protein, dan air saat bulking, cutting, atau maintenance. Proyek Tugas 2 TST/PWAM kelompok **JensenHuang (K01)**.
 
 - [URL microservice](https://jensenhuang.stei.fun/api)
+- [Swagger UI](https://jensenhuang.stei.fun/api/docs)
 - [Uji kesehatan API publik](https://jensenhuang.stei.fun/api/health)
 - [Dokumentasi backend Tugas 2 (PDF)](README.pdf)
 - [Kontrak API (OpenAPI 3.1)](docs/openapi.json)
@@ -26,7 +27,7 @@ Cloudflare Tunnel meneruskan trafik API HTTPS ke Nginx pada `127.0.0.1:80`. Ngin
 
 Pencarian makanan memanggil USDA FoodData Central dengan API key dari [api.data.gov](https://api.data.gov/signup/). Simpan key di `/mnt/storage/intakely/.env` sebagai `USDA_API_KEY=...`; file ini tidak masuk git. Tanpa key, endpoint pencarian menjawab 503 dan fitur lain tetap berjalan.
 
-Dari laptop, salin `compose.yaml` dan direktori `backend/` ke `/mnt/storage/intakely` di STB ARM64. Lalu jalankan di STB:
+Dari laptop, salin `compose.yaml` dan direktori `backend/` serta file `docs/swagger.html` dan `docs/openapi.json` ke `/mnt/storage/intakely` di STB ARM64. Lalu jalankan di STB:
 
 ```sh
 cd /mnt/storage/intakely
@@ -40,6 +41,20 @@ curl -fsS http://127.0.0.1/api/health
 Skrip build mengunduh ZIP PocketBase di host, memverifikasi SHA-256, lalu membangun image secara offline. Skrip memakai kembali image dengan versi PocketBase yang sesuai. Hook dan migrasi dibaca dari USB melalui bind mount read-only. Setelah memperbarui kode backend, buat ulang PocketBase dan gateway dengan perintah di atas. Untuk membangun ulang setelah perubahan Dockerfile pada versi yang sama, jalankan skrip dengan FORCE_BUILD=1. Volume data tetap dipakai ketika kontainer dibuat ulang.
 
 Jika yang berubah hanya `backend/nginx.conf`, salin file itu ke STB dan jalankan `sudo docker compose up -d --no-build --no-deps --force-recreate gateway` dari direktori proyek.
+
+### Deploy dokumentasi Swagger
+
+Salin `compose.yaml`, `backend/nginx.conf`, `docs/swagger.html`, dan `docs/openapi.json` ke jalur yang sama di direktori proyek STB. Untuk perubahan dokumentasi ini, cukup buat ulang gateway:
+
+```sh
+cd /mnt/storage/intakely
+sudo docker compose config --quiet
+sudo docker compose up -d --no-build --no-deps --force-recreate gateway
+curl -fsS http://127.0.0.1/api/health
+curl -fsS http://127.0.0.1/api/openapi.json >/dev/null
+```
+
+Buka [Swagger UI](https://jensenhuang.stei.fun/api/docs). Di **Authorize**, isi `PartnerApiKey` untuk endpoint Mitra atau `PocketBaseToken` untuk endpoint aplikasi yang memerlukan sesi.
 
 ### Memindahkan tunnel ke Compose
 

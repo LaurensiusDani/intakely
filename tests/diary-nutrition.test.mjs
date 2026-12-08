@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dailyProtein, entryUnits, nutritionAtQuantity, parseDiaryDecimal, portionText, quantityInUnit, validPortionQuantity } from "../src/diary/nutrition.ts";
 import { createDiaryRecordId } from "../src/diary/recordId.ts";
-import { amountInReferenceUnit, referenceForEntry, scaledCalories } from "../backend/pb_hooks/diary.js";
+import { amountInReferenceUnit, referenceForEntry, scaledCalories } from "../backend/src/domain/diary/portion.js";
 
 const chicken = { name: "Dada Ayam", quantity: 1, unit: "serving", caloriesKcal: 20 };
 
@@ -52,12 +52,12 @@ test("protein remaining uses complete data and clamps at zero", () => {
   const measured = { ...chicken, referenceProteinG: 10 };
   const trackedZero = { ...chicken, referenceProteinG: 0 };
   assert.deepEqual(dailyProtein([measured, trackedZero], 35), {
-    recordedGrams: 10, partial: false, leftGrams: 25,
+    recordedGrams: 10, partial: false, known: 2, leftGrams: 25,
   });
   assert.equal(dailyProtein([measured], 4).leftGrams, 0);
   assert.equal(dailyProtein([measured], null).leftGrams, null);
   assert.deepEqual(dailyProtein([measured, chicken], 35), {
-    recordedGrams: 10, partial: true, leftGrams: null,
+    recordedGrams: 10, partial: true, known: 1, leftGrams: null,
   });
 });
 

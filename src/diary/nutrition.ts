@@ -82,10 +82,22 @@ export function nutritionAtQuantity(entry: Entry, quantity = entry.quantity, uni
 export function dailyProtein(entries: Entry[], targetGrams: number | null) {
   let recordedGrams = 0;
   let partial = false;
+  let known = 0;
   for (const entry of entries) {
     const protein = nutritionAtQuantity(entry).proteinGrams;
     if (protein === null) partial = true;
-    else recordedGrams += protein;
+    else {
+      recordedGrams += protein;
+      known++;
+    }
   }
-  return { recordedGrams, partial, leftGrams: targetGrams === null || partial ? null : Math.max(0, targetGrams - recordedGrams) };
+  return { recordedGrams, partial, known, leftGrams: targetGrams === null || partial ? null : Math.max(0, targetGrams - recordedGrams) };
+}
+
+export type CalendarTargetStatus = "on target" | "below target" | "above target";
+
+export function calorieTargetStatus(calories: number, target: number): CalendarTargetStatus {
+  if (calories < target * 0.95) return "below target";
+  if (calories > target * 1.05) return "above target";
+  return "on target";
 }

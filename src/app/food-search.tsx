@@ -6,29 +6,34 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { dayLabel, todayInJakarta } from "../diary/calendar";
 import { diaryNumber, mealLabels, parseDiaryDecimal, validPortionQuantity } from "../diary/nutrition";
 import { createDiaryRecordId } from "../diary/recordId";
-import { createEntry, searchFoods } from "../services/ApiService";
+import { listSavedFoods, logDiaryFood, searchFoods } from "../services/ApiService";
 import { useSession } from "../session";
 
 type Food = {
-  fdcId: number;
+  fdcId?: number;
+  id?: string;
   name: string;
-  brand: string | null;
-  referenceUnit: "g" | "ml";
+  brand?: string | null;
+  referenceUnit: "g" | "ml" | "serving";
   referenceQuantity: number;
   referenceCaloriesKcal: number;
   referenceProteinG: number | null;
   referenceCarbsG: number | null;
   referenceFatG: number | null;
-  servingQuantity: number | null;
-  servingLabel: string | null;
+  servingQuantity?: number | null;
+  servingLabel?: string | null;
 };
+
+function foodKey(food: Food) {
+  return food.id ?? food.fdcId;
+}
 
 type CartItem = { food: Food; amount: string; unit: Food["referenceUnit"] | "serving"; id: string };
 
 function portion(item: CartItem) {
   const quantity = parseDiaryDecimal(item.amount);
   const { food, unit } = item;
-  const referenceAmount = unit === "serving" ? quantity * (food.servingQuantity ?? 0) : quantity;
+  const referenceAmount = unit === "serving" && food.referenceUnit !== "serving" ? quantity * (food.servingQuantity ?? 0) : quantity;
   const calories = referenceAmount / food.referenceQuantity * food.referenceCaloriesKcal;
   return { quantity, calories, valid: validPortionQuantity(quantity) && Number.isFinite(calories) && calories <= 100000 };
 }
@@ -42,7 +47,11 @@ export default function AddFood() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Food[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [showCart, setShowCart] = useState(false);
+  const [panel, setPanel] = useState<"results" | "saved" | "cart">("results");
+  const [savedFoods, setSavedFoods] = useState<Food[]>([]);
+  const [savedStatus, setSavedStatus] = useState("Loading saved foods…");
+  const [savedRetry, setSavedRetry] = useState(0);
+  const showCart = panel === "cart";
   const [saveError, setSaveError] = useState("");
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
@@ -67,6 +76,21 @@ export default function AddFood() {
     return () => { active = false; clearTimeout(timer); };
   }, [term, token, retry]);
 
+  useEffect(() => {
+    if (!token || panel !== "saved") return;
+    let active = true;
+    void listSavedFoods(token)
+      .then(items => {
+        if (!active) return;
+        setSavedFoods(items);
+        setSavedStatus(items.length ? "" : "Save a manual food in Diary to find it here.");
+      })
+      .catch((error) => {
+        if (active) setSavedStatus(error instanceof Error ? error.message : "Could not load saved foods.");
+      });
+    return () => { active = false; };
+  }, [panel, token, savedRetry]);
+
   const parsedDay = new Date(day);
   if (!session || !Object.prototype.hasOwnProperty.call(mealLabels, meal) || !Number.isFinite(parsedDay.getTime()) ||
       parsedDay.toISOString().slice(0, 10) !== day || day > todayInJakarta()) return <Redirect href="/diary" />;
@@ -80,8 +104,8 @@ export default function AddFood() {
       food, amount: String(food.servingQuantity ? 1 : food.referenceQuantity),
       unit: food.servingQuantity ? "serving" : food.referenceUnit, id: createDiaryRecordId(),
     };
-    setCart(current => current.some(entry => entry.food.fdcId === food.fdcId)
-      ? current.filter(entry => entry.food.fdcId !== food.fdcId)
+    setCart(current => current.some(entry => foodKey(entry.food) === foodKey(food))
+      ? current.filter(entry => foodKey(entry.food) !== foodKey(food))
       : [...current, item]);
   }
 
@@ -95,16 +119,18 @@ export default function AddFood() {
     try {
       for (const item of cart) {
         const { food, id, unit } = item;
-        const { quantity, calories } = portion(item);
+        const { quantity } = portion(item);
         const { referenceUnit, referenceQuantity, referenceCaloriesKcal, referenceProteinG, referenceCarbsG, referenceFatG } = food;
-        await createEntry(session.token, {
-          id, owner: session.record.id, loggedOn: day, meal,
-          name: food.name.slice(0, 100), fdcId: food.fdcId, quantity, unit, caloriesKcal: calories,
-          referenceUnit, referenceQuantity, referenceCaloriesKcal,
-          ...(food.servingQuantity && { servingQuantity: food.servingQuantity, servingLabel: food.servingLabel ?? "" }),
-          ...(referenceProteinG != null && { referenceProteinG }),
-          ...(referenceCarbsG != null && { referenceCarbsG }),
-          ...(referenceFatG != null && { referenceFatG }),
+        await logDiaryFood(session.token, {
+          id, loggedOn: day, meal, quantity, unit,
+          ...(food.id ? { savedFoodId: food.id } : {
+            name: food.name.slice(0, 100), fdcId: food.fdcId,
+            referenceUnit, referenceQuantity, referenceCaloriesKcal,
+            ...(food.servingQuantity && { servingQuantity: food.servingQuantity, servingLabel: food.servingLabel ?? "" }),
+            ...(referenceProteinG != null && { referenceProteinG }),
+            ...(referenceCarbsG != null && { referenceCarbsG }),
+            ...(referenceFatG != null && { referenceFatG }),
+          }),
         });
         saved++;
         setCart(current => current.filter(entry => entry.id !== id));
@@ -112,7 +138,7 @@ export default function AddFood() {
       router.back();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not save food. Try again.";
-      setShowCart(true);
+      setPanel("cart");
       setSaveError(saved > 0 ? "Saved " + saved + " of " + cart.length + " foods. " + message : message);
     } finally {
       busy.current = false;
@@ -123,7 +149,7 @@ export default function AddFood() {
   function changeQuery(value: string) {
     setQuery(value);
     if (value.trim() === term) return;
-    setShowCart(false);
+    setPanel("results");
     setResults([]);
     const length = value.trim().length;
     setStatus(length >= 2 ? "Searching…" : length ? "Enter at least 2 characters to search." : "");
@@ -152,24 +178,25 @@ export default function AddFood() {
             </Pressable>}
           </View>
           <View className="flex-row border-b border-forest/20">
-            {[{ label: "Results", cart: false }, { label: "Cart (" + cart.length + ")", cart: true }].map(tab => (
-              <Pressable key={String(tab.cart)} accessibilityRole="tab"
-                accessibilityState={{ selected: showCart === tab.cart }} disabled={saving}
-                className={showCart === tab.cart ? "border-b-2 border-forest px-4 py-2" : "px-4 py-2"}
-                onPress={() => { Keyboard.dismiss(); setShowCart(tab.cart); }}>
+            {([{ label: "Results", id: "results" }, { label: "My Foods", id: "saved" },
+              { label: "Cart (" + cart.length + ")", id: "cart" }] as const).map(tab => (
+              <Pressable key={tab.id} accessibilityRole="tab"
+                accessibilityState={{ selected: panel === tab.id }} disabled={saving}
+                className={panel === tab.id ? "border-b-2 border-forest px-4 py-2" : "px-4 py-2"}
+                onPress={() => { Keyboard.dismiss(); setPanel(tab.id); }}>
                 <Text className="font-bold text-forest">{tab.label}</Text>
               </Pressable>
             ))}
           </View>
         </View>
-        <ScrollView key={showCart ? "cart" : "results"} className="flex-1"
+        <ScrollView key={panel} className="flex-1"
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}
           keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {showCart ? (
             cart.length ? cart.map(item => {
               const serving = portion(item);
               return (
-                <View key={item.food.fdcId} className="gap-2 border-b border-forest/15 py-3">
+                <View key={foodKey(item.food)} className="gap-2 border-b border-forest/15 py-3">
                   <View className="flex-row items-center gap-3">
                     <Text className="flex-1 font-bold text-[#102127]">{item.food.name}</Text>
                     <Pressable accessibilityRole="button" accessibilityLabel={"Remove " + item.food.name}
@@ -201,7 +228,7 @@ export default function AddFood() {
                     keyboardType="decimal-pad" value={item.amount} editable={!saving} onChangeText={amount => {
                       if (amount === item.amount) return;
                       const id = createDiaryRecordId();
-                      setCart(current => current.map(entry => entry.food.fdcId === item.food.fdcId
+                      setCart(current => current.map(entry => foodKey(entry.food) === foodKey(item.food)
                         ? { ...entry, amount, id } : entry));
                     }} />
                   {serving.valid
@@ -211,15 +238,25 @@ export default function AddFood() {
               );
             }) : <Text className="py-3 text-forest-deep">Your cart is empty. Select foods from Results.</Text>
           ) : <>
-          {status ? <Text accessibilityLiveRegion="polite" className="py-3 text-forest-deep">{status}</Text> : null}
-          {term.length >= 2 && !results.length && status && status !== "Searching…" ?
+          {(panel === "saved" ? savedStatus : status) ? (
+            <Text accessibilityLiveRegion="polite" className="py-3 text-forest-deep">{panel === "saved" ? savedStatus : status}</Text>
+          ) : null}
+          {panel === "saved" && savedStatus && savedStatus !== "Loading saved foods…" && savedStatus !== "Save a manual food in Diary to find it here." && (
+            <Pressable accessibilityRole="button" onPress={() => {
+              setSavedStatus("Loading saved foods…");
+              setSavedRetry(count => count + 1);
+            }}>
+              <Text className="py-2 font-semibold text-forest">Retry My Foods</Text>
+            </Pressable>
+          )}
+          {panel === "results" && term.length >= 2 && !results.length && status && status !== "Searching…" ?
             <Pressable accessibilityRole="button" onPress={() => { setStatus("Searching…"); setRetry(retry + 1); }}>
               <Text className="py-2 font-semibold text-forest">Retry search</Text>
             </Pressable> : null}
-          {results.map(food => {
+          {(panel === "saved" ? savedFoods : results).map(food => {
             const checked = cart.some(item => item.food.fdcId === food.fdcId);
             return (
-              <Pressable key={food.fdcId} accessibilityRole="checkbox" accessibilityState={{ checked }}
+              <Pressable key={foodKey(food)} accessibilityRole="checkbox" accessibilityState={{ checked }}
                 disabled={saving} className="min-h-16 flex-row items-center gap-4 border-b border-forest/15 px-1 py-3"
                 onPress={() => toggleFood(food)}>
                 <View className="flex-1">
@@ -227,7 +264,7 @@ export default function AddFood() {
                   <Text className="text-sm text-[#102127]">
                     {food.brand ? food.brand + " · " : ""}{food.referenceQuantity} {food.referenceUnit}
                   </Text>
-                  <Text className="text-sm text-[#102127]">{food.referenceCaloriesKcal} kcal · {food.referenceProteinG ?? "—"} g protein</Text>
+                  <Text className="text-sm text-[#102127]">{food.referenceCaloriesKcal} kcal · {food.referenceProteinG != null && food.referenceProteinG >= 0 ? food.referenceProteinG + " g protein" : "Protein unavailable"}</Text>
                 </View>
                 <View className={checked ? "h-6 w-6 items-center justify-center rounded-md bg-forest" : "h-6 w-6 rounded-md border-2 border-[#102127]"}>
                   {checked && <Text className="font-bold text-white">✓</Text>}
@@ -241,7 +278,7 @@ export default function AddFood() {
           {saveError ? <Text accessibilityRole="alert" className="text-sm text-red-700">{saveError}</Text> : null}
           {!valid && cart.length > 0 && !showCart && <Text className="text-sm text-forest-deep">Check the portions in Cart before adding.</Text>}
           <Pressable accessibilityRole="button" disabled={saving || (!valid && (showCart || !cart.length))}
-            onPress={valid ? save : () => { Keyboard.dismiss(); setShowCart(true); }}
+            onPress={valid ? save : () => { Keyboard.dismiss(); setPanel("cart"); }}
             className="items-center rounded-2xl bg-forest p-4 disabled:opacity-50">
             <Text className="font-bold text-white">
               {saving ? "Saving…" : valid

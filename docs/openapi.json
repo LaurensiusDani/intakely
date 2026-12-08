@@ -3,11 +3,12 @@
   "info": {
     "title": "Intakely Nutrition Microservice",
     "version": "1.0.0",
-    "description": "Kontrak API Tugas 2 JensenHuang (K01). Gunakan tanggal WIB dan akun fiktif untuk demo. Batas Nginx berlaku bersama per kelompok route di gateway, bukan per akun. Signup/login 2 request/detik, route Diary/onboarding 10 request/detik, burst 20 untuk masing-masing kelompok."
+    "description": "API Intakely untuk Tugas 2 kelompok k01-JensenHuang. Endpoint Mitra memerlukan X-API-Key dari Intakely. Untuk endpoint aplikasi yang memerlukan sesi, gunakan token PocketBase dari login. Gunakan akun fiktif saat mencoba perubahan data. Semua tanggal memakai WIB."
   },
   "servers": [
     {
-      "url": "https://jensenhuang.stei.fun"
+      "url": "/",
+      "description": "Server Intakely yang menyajikan dokumentasi ini"
     }
   ],
   "security": [
@@ -20,7 +21,7 @@
       "get": {
         "operationId": "searchIngredients",
         "tags": [
-          "Ingredients"
+          "Mitra"
         ],
         "summary": "Cari nutrisi bahan per 100 gram",
         "description": "USDA FoodData Central search returns numeric fdcId and a string id. Without a configured USDA key this partner lookup serves the labeled sample. Batas partner adalah 2 request/detik per kunci dan 20 request/detik bersama.",
@@ -142,11 +143,11 @@
           "401": {
             "description": "X-API-Key hilang atau tidak valid."
           },
-          "503": {
-            "description": "USDA unavailable."
-          },
           "429": {
             "description": "Batas request terlampaui."
+          },
+          "503": {
+            "description": "USDA unavailable."
           }
         }
       }
@@ -184,7 +185,10 @@
           "503": {
             "description": "USDA unavailable or key missing."
           }
-        }
+        },
+        "tags": [
+          "Foods"
+        ]
       }
     },
     "/api/v1/ingredients/compare": {
@@ -228,6 +232,9 @@
           "401": {
             "description": "Authentication required."
           },
+          "404": {
+            "description": "Selected food unavailable."
+          },
           "429": {
             "description": "Gateway rate limit."
           },
@@ -236,22 +243,24 @@
           },
           "503": {
             "description": "USDA unavailable or key missing."
-          },
-          "404": {
-            "description": "Selected food unavailable."
           }
         },
         "security": [
           {
             "PartnerApiKey": []
           }
+        ],
+        "tags": [
+          "Mitra"
         ]
       }
     },
     "/api": {
       "get": {
         "operationId": "getApiRoot",
-        "tags": ["Health"],
+        "tags": [
+          "Health"
+        ],
         "summary": "Buka URL publik microservice",
         "description": "Gateway meneruskan request ini ke endpoint kesehatan PocketBase.",
         "security": [],
@@ -643,16 +652,26 @@
         "tags": [
           "Diary"
         ],
-        "summary": "Baca target yang berlaku pada tanggal Diary",
+        "summary": "Baca target untuk satu hari atau riwayat target satu bulan",
         "parameters": [
           {
             "name": "day",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "format": "date",
               "description": "Tanggal kalender WIB (YYYY-MM-DD). Untuk Diary, gunakan hari ini atau tanggal lampau."
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "example": "2026-12"
             }
           }
         ],
@@ -662,42 +681,80 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "target": {
-                      "oneOf": [
-                        {
-                          "type": "null"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "caloriesKcal": {
-                              "type": "number",
-                              "minimum": 0,
-                              "maximum": 100000
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "target": {
+                          "oneOf": [
+                            {
+                              "type": "null"
                             },
-                            "proteinGrams": {
-                              "type": "number"
-                            },
-                            "waterMl": {
-                              "type": [
-                                "integer",
-                                "null"
+                            {
+                              "type": "object",
+                              "properties": {
+                                "caloriesKcal": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100000
+                                },
+                                "proteinGrams": {
+                                  "type": "number"
+                                },
+                                "waterMl": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "caloriesKcal",
+                                "proteinGrams",
+                                "waterMl"
                               ]
                             }
-                          },
-                          "required": [
-                            "caloriesKcal",
-                            "proteinGrams",
-                            "waterMl"
                           ]
                         }
+                      },
+                      "required": [
+                        "target"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "targets": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "effectiveOn": {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              "caloriesKcal": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100000
+                              },
+                              "proteinGrams": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "effectiveOn",
+                              "caloriesKcal",
+                              "proteinGrams"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "targets"
                       ]
                     }
-                  },
-                  "required": [
-                    "target"
                   ]
                 }
               }
@@ -712,7 +769,8 @@
           "429": {
             "description": "Batas request Nginx terlampaui."
           }
-        }
+        },
+        "description": "Kirim day atau month. Untuk month, daftar dimulai dengan target yang berlaku pada awal bulan jika tersedia, lalu versi target berikutnya dalam bulan itu."
       }
     },
     "/api/intakely/foods": {
@@ -1390,6 +1448,1318 @@
           }
         }
       }
+    },
+    "/api/collections/users/auth-refresh": {
+      "post": {
+        "operationId": "refreshSession",
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Perbarui token sesi",
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "record": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "record"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input atau permintaan tidak valid."
+          },
+          "401": {
+            "description": "Sesi diperlukan atau sudah tidak valid."
+          },
+          "429": {
+            "description": "Batas request gateway terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/profile": {
+      "get": {
+        "operationId": "getProfile",
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Baca ringkasan profil",
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "body": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/ProfileBodyDetails"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "target": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/ProfileTarget"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduled": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProfileTarget"
+                      }
+                    },
+                    "latestWeight": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/WeighIn"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "body",
+                    "target",
+                    "scheduled",
+                    "latestWeight"
+                  ]
+                },
+                "example": {
+                  "body": null,
+                  "target": null,
+                  "scheduled": [],
+                  "latestWeight": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input atau permintaan tidak valid."
+          },
+          "401": {
+            "description": "Sesi diperlukan atau sudah tidak valid."
+          },
+          "429": {
+            "description": "Batas request gateway terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/profile/body": {
+      "patch": {
+        "operationId": "updateProfileBody",
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Simpan profil tubuh",
+        "description": "Simpan profil tubuh untuk akun aktif.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileBodyDetails"
+              },
+              "example": {
+                "age": 25,
+                "heightCm": 170,
+                "sex": "female",
+                "activity": "moderate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "saved"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input atau permintaan tidak valid."
+          },
+          "401": {
+            "description": "Sesi diperlukan atau sudah tidak valid."
+          },
+          "429": {
+            "description": "Batas request gateway terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/profile/weights": {
+      "get": {
+        "operationId": "listWeights",
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Lihat riwayat berat",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Kursor eksklusif dari next. Jika kosong, mulai dari entri terbaru. Maksimum 30 entri per halaman.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WeighIn"
+                      }
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next"
+                  ]
+                },
+                "example": {
+                  "items": [],
+                  "next": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input atau permintaan tidak valid."
+          },
+          "401": {
+            "description": "Sesi diperlukan atau sudah tidak valid."
+          },
+          "429": {
+            "description": "Batas request gateway terlampaui."
+          }
+        }
+      },
+      "patch": {
+        "operationId": "saveWeight",
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Catat atau perbarui berat",
+        "description": "Tanggal maksimal hari ini. Menyimpan tanggal yang sama memperbarui entri yang ada.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeighIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "saved"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input atau permintaan tidak valid."
+          },
+          "401": {
+            "description": "Sesi diperlukan atau sudah tidak valid."
+          },
+          "429": {
+            "description": "Batas request gateway terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/profile/targets": {
+      "patch": {
+        "operationId": "saveTargets",
+        "tags": [
+          "Profile"
+        ],
+        "summary": "Simpan target nutrisi, air, atau berat",
+        "description": "Tanggal berlaku minimal hari ini. Field yang tidak dikirim memakai target aktif pada tanggal tersebut. Untuk target pertama, kirim kalori dan ketiga persentase makro. Total persentase harus 100%.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "effectiveOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "caloriesKcal": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "proteinPct": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "carbsPct": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "fatPct": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "waterMl": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "goalWeightKg": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 30,
+                        "maximum": 350
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "goal": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "bulking",
+                          "cutting",
+                          "maintenance"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "effectiveOn"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "saved"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input atau permintaan tidak valid."
+          },
+          "401": {
+            "description": "Sesi diperlukan atau sudah tidak valid."
+          },
+          "429": {
+            "description": "Batas request gateway terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/profile/account": {
+      "patch": {
+        "operationId": "updateAccount",
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Perbarui nama, email, atau kata sandi",
+        "description": "Email atau kata sandi baru memerlukan kata sandi saat ini. Gunakan token yang dikembalikan untuk request berikutnya.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "currentPassword": {
+                    "type": "string",
+                    "format": "password"
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "format": "password",
+                    "minLength": 8,
+                    "maxLength": 72
+                  }
+                },
+                "required": [
+                  "name",
+                  "email"
+                ]
+              },
+              "example": {
+                "name": "Akun Demo",
+                "email": "demo@example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "record": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  },
+                  "required": [
+                    "token",
+                    "record"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input atau permintaan tidak valid."
+          },
+          "401": {
+            "description": "Sesi diperlukan atau sudah tidak valid."
+          },
+          "429": {
+            "description": "Batas request gateway terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/reports": {
+      "get": {
+        "operationId": "getReports",
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Baca ringkasan kalori dan makro",
+        "description": "Rata-rata tiap nutrien memakai hari dengan data lengkap. Nilai yang tidak tersedia dikembalikan sebagai null untuk ringkasan atau dibiarkan absen pada intake harian.",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": true,
+            "description": "Periode WIB. Minggu dimulai Senin.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "thisWeek",
+                "lastWeek"
+              ],
+              "example": "thisWeek"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "daysLogged": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "daily": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "entries": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "intake": {
+                            "type": "object",
+                            "properties": {
+                              "caloriesKcal": {
+                                "type": "number"
+                              },
+                              "proteinG": {
+                                "type": "number"
+                              },
+                              "carbsG": {
+                                "type": "number"
+                              },
+                              "fatG": {
+                                "type": "number"
+                              }
+                            },
+                            "required": []
+                          },
+                          "target": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "caloriesKcal": {
+                                    "type": "number"
+                                  },
+                                  "proteinG": {
+                                    "type": "number"
+                                  },
+                                  "carbsG": {
+                                    "type": "number"
+                                  },
+                                  "fatG": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "caloriesKcal",
+                                  "proteinG",
+                                  "carbsG",
+                                  "fatG"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "known": {
+                            "type": "object",
+                            "properties": {
+                              "caloriesKcal": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "proteinG": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "carbsG": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "fatG": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": []
+                          }
+                        },
+                        "required": [
+                          "day",
+                          "entries",
+                          "intake",
+                          "target",
+                          "known"
+                        ]
+                      }
+                    },
+                    "summary": {
+                      "type": "object",
+                      "properties": {
+                        "caloriesKcal": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "average": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "completeDays": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "comparableDays": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "comparableAverage": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "targetAverage": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "average",
+                            "completeDays",
+                            "comparableDays",
+                            "comparableAverage",
+                            "targetAverage"
+                          ]
+                        },
+                        "proteinG": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "average": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "completeDays": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "comparableDays": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "comparableAverage": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "targetAverage": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "average",
+                            "completeDays",
+                            "comparableDays",
+                            "comparableAverage",
+                            "targetAverage"
+                          ]
+                        },
+                        "carbsG": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "average": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "completeDays": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "comparableDays": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "comparableAverage": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "targetAverage": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "average",
+                            "completeDays",
+                            "comparableDays",
+                            "comparableAverage",
+                            "targetAverage"
+                          ]
+                        },
+                        "fatG": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "average": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "completeDays": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "comparableDays": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "comparableAverage": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "targetAverage": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "average",
+                            "completeDays",
+                            "comparableDays",
+                            "comparableAverage",
+                            "targetAverage"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "caloriesKcal",
+                        "proteinG",
+                        "carbsG",
+                        "fatG"
+                      ]
+                    },
+                    "macroDays": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "macroPercentages": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "proteinG": {
+                              "type": "number"
+                            },
+                            "carbsG": {
+                              "type": "number"
+                            },
+                            "fatG": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "proteinG",
+                            "carbsG",
+                            "fatG"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "daysLogged",
+                    "daily",
+                    "summary",
+                    "macroDays",
+                    "macroPercentages"
+                  ]
+                },
+                "example": {
+                  "daysLogged": 0,
+                  "daily": [
+                    {
+                      "day": "2026-11-29",
+                      "entries": 0,
+                      "intake": {},
+                      "target": null,
+                      "known": {}
+                    }
+                  ],
+                  "summary": {
+                    "caloriesKcal": {
+                      "total": null,
+                      "average": null,
+                      "completeDays": 0,
+                      "comparableDays": 0,
+                      "comparableAverage": null,
+                      "targetAverage": null
+                    },
+                    "proteinG": {
+                      "total": null,
+                      "average": null,
+                      "completeDays": 0,
+                      "comparableDays": 0,
+                      "comparableAverage": null,
+                      "targetAverage": null
+                    },
+                    "carbsG": {
+                      "total": null,
+                      "average": null,
+                      "completeDays": 0,
+                      "comparableDays": 0,
+                      "comparableAverage": null,
+                      "targetAverage": null
+                    },
+                    "fatG": {
+                      "total": null,
+                      "average": null,
+                      "completeDays": 0,
+                      "comparableDays": 0,
+                      "comparableAverage": null,
+                      "targetAverage": null
+                    }
+                  },
+                  "macroDays": 0,
+                  "macroPercentages": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input atau permintaan tidak valid."
+          },
+          "401": {
+            "description": "Sesi diperlukan atau sudah tidak valid."
+          },
+          "429": {
+            "description": "Batas request gateway terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/diary-log": {
+      "post": {
+        "operationId": "logDiaryFood",
+        "tags": [
+          "Diary"
+        ],
+        "summary": "Catat makanan atau tambahkan porsi ke entri yang cocok",
+        "description": "Kirim ID request baru untuk setiap porsi yang sengaja ditambahkan. Untuk retry request yang sama, pakai ID dan payload yang sama. Porsi USDA atau My Foods yang identitas serta referensi nutrisinya cocok digabung hanya untuk akun, tanggal, dan meal yang sama. Untuk membuat makanan privat baru, kirim saveForLater: true dengan data manual.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]{15}$"
+                      },
+                      "loggedOn": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "meal": {
+                        "type": "string",
+                        "enum": [
+                          "breakfast",
+                          "lunch",
+                          "dinner",
+                          "snacks"
+                        ]
+                      },
+                      "quantity": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 100000
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "serving",
+                          "g",
+                          "ml"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "referenceUnit": {
+                        "type": "string",
+                        "enum": [
+                          "serving",
+                          "g",
+                          "ml"
+                        ]
+                      },
+                      "referenceQuantity": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 100000
+                      },
+                      "referenceCaloriesKcal": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "referenceProteinG": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "referenceCarbsG": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "referenceFatG": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "fdcId": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "servingQuantity": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 100000
+                      },
+                      "servingLabel": {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      "saveForLater": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "loggedOn",
+                      "meal",
+                      "quantity",
+                      "unit",
+                      "name",
+                      "referenceQuantity",
+                      "referenceCaloriesKcal"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]{15}$"
+                      },
+                      "loggedOn": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "meal": {
+                        "type": "string",
+                        "enum": [
+                          "breakfast",
+                          "lunch",
+                          "dinner",
+                          "snacks"
+                        ]
+                      },
+                      "quantity": {
+                        "type": "number",
+                        "minimum": 0.001,
+                        "maximum": 100000
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "serving",
+                          "g",
+                          "ml"
+                        ]
+                      },
+                      "savedFoodId": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]{15}$"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "loggedOn",
+                      "meal",
+                      "quantity",
+                      "unit",
+                      "savedFoodId"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "example": {
+                "id": "1234567890abcde",
+                "loggedOn": "2026-12-05",
+                "meal": "breakfast",
+                "quantity": 2,
+                "unit": "serving",
+                "name": "Homemade oats",
+                "referenceUnit": "serving",
+                "referenceQuantity": 1,
+                "referenceCaloriesKcal": 120,
+                "referenceProteinG": 6,
+                "saveForLater": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input tidak valid atau porsi melebihi batas."
+          },
+          "401": {
+            "description": "Butuh token akun yang valid."
+          },
+          "404": {
+            "description": "Makanan tersimpan tidak ditemukan atau entri yang sebelumnya dicatat sudah dihapus."
+          },
+          "429": {
+            "description": "Batas request Nginx terlampaui."
+          }
+        }
+      }
+    },
+    "/api/intakely/saved-foods": {
+      "get": {
+        "operationId": "listSavedFoods",
+        "tags": [
+          "Foods"
+        ],
+        "summary": "Daftar makanan privat untuk akun aktif",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]{15}$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "referenceUnit": {
+                            "type": "string",
+                            "enum": [
+                              "serving",
+                              "g",
+                              "ml"
+                            ]
+                          },
+                          "referenceQuantity": {
+                            "type": "number",
+                            "minimum": 0.001,
+                            "maximum": 100000
+                          },
+                          "referenceCaloriesKcal": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100000
+                          },
+                          "referenceProteinG": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 100000,
+                            "description": "-1 berarti nilai makro tidak tersedia."
+                          },
+                          "referenceCarbsG": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 100000,
+                            "description": "-1 berarti nilai makro tidak tersedia."
+                          },
+                          "referenceFatG": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 100000,
+                            "description": "-1 berarti nilai makro tidak tersedia."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "referenceUnit",
+                          "referenceQuantity",
+                          "referenceCaloriesKcal",
+                          "referenceProteinG",
+                          "referenceCarbsG",
+                          "referenceFatG"
+                        ]
+                      }
+                    },
+                    "nextPage": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextPage"
+                  ]
+                },
+                "example": {
+                  "items": [],
+                  "nextPage": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Input tidak valid atau porsi melebihi batas."
+          },
+          "401": {
+            "description": "Butuh token akun yang valid."
+          },
+          "429": {
+            "description": "Batas request Nginx terlampaui."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1417,6 +2787,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
           }
         },
         "required": [
@@ -1520,6 +2894,18 @@
             "type": "integer",
             "minimum": 0,
             "description": "ID USDA FoodData Central sumber nilai gizi. 0 untuk makanan yang dicatat manual."
+          },
+          "savedFoodId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9]{15}$"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "description": "ID My Foods, jika ada."
           }
         },
         "required": [
@@ -1699,7 +3085,169 @@
           "servingQuantity",
           "servingLabel"
         ]
+      },
+      "ProfileBodyDetails": {
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "heightCm": {
+            "type": "number",
+            "minimum": 100,
+            "maximum": 250
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "activity": {
+            "type": "string",
+            "enum": [
+              "sedentary",
+              "light",
+              "moderate",
+              "high"
+            ]
+          }
+        },
+        "required": [
+          "age",
+          "heightCm",
+          "sex",
+          "activity"
+        ]
+      },
+      "WeighIn": {
+        "type": "object",
+        "properties": {
+          "loggedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "weightKg": {
+            "type": "number",
+            "minimum": 30,
+            "maximum": 350
+          }
+        },
+        "required": [
+          "loggedOn",
+          "weightKg"
+        ]
+      },
+      "ProfileTarget": {
+        "type": "object",
+        "properties": {
+          "effectiveOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "caloriesKcal": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "proteinPct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "carbsPct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "fatPct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "waterMl": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goalWeightKg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 30,
+                "maximum": 350
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "bulking",
+                  "cutting",
+                  "maintenance"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "effectiveOn",
+          "caloriesKcal",
+          "proteinPct",
+          "carbsPct",
+          "fatPct",
+          "waterMl",
+          "goalWeightKg",
+          "goal"
+        ]
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Mitra",
+      "description": "Cari bahan dan bandingkan nutrisi per 100 g. Batas 2 request/detik per kunci dengan burst 5, dan 20 request/detik bersama dengan burst 20."
+    },
+    {
+      "name": "Health",
+      "description": "Status layanan tanpa autentikasi."
+    },
+    {
+      "name": "Accounts",
+      "description": "Pendaftaran, sesi, dan pengaturan akun aplikasi."
+    },
+    {
+      "name": "Onboarding"
+    },
+    {
+      "name": "Diary"
+    },
+    {
+      "name": "Foods"
+    },
+    {
+      "name": "Profile"
+    },
+    {
+      "name": "Reports"
+    }
+  ]
 }

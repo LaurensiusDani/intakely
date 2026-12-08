@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeFood, searchUrl } from "../backend/pb_hooks/foods.js";
+import { normalizeFood, searchUrl } from "../backend/src/infrastructure/usda/diary-food.js";
 
 const nutrients = (values) => Object.entries(values).map(([nutrientNumber, [value, unitName]]) => ({ nutrientNumber, value, unitName }));
 
