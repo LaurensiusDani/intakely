@@ -231,7 +231,7 @@ Compare menerima dua nama atau dua FDC ID dan memakai USDA. Nama dicocokkan deng
 
 ## Akses API untuk mitra
 
-Minta key ke tim JensenHuang melalui kanal privat. Kirim key dari backend aplikasi mitra lewat header `X-API-Key`. Gateway membatasi akses mitra hingga 2 request/detik per key dan 20 request/detik secara total, dengan toleransi lonjakan sesuai konfigurasi Nginx.
+Minta key ke tim JensenHuang melalui kanal privat. Kirim key dari backend aplikasi mitra lewat header `X-API-Key`. Gateway membatasi akses mitra hingga 10 request/detik per key dan 20 request/detik secara total, dengan toleransi lonjakan sesuai konfigurasi Nginx.
 
 Untuk menerbitkan akses, buat satu key acak per tim di STB.
 
