@@ -1,7 +1,8 @@
 import { Text, View } from "react-native";
 import type { ActivityMapProps } from "./activityTypes";
 
-export function ActivityMap({ onSelect }: ActivityMapProps) {
+export function ActivityMap({ onSelect, preview }: ActivityMapProps) {
+  if (preview) return null;
   return (
     <View className="items-center rounded-2xl bg-forest-soft p-5">
       <Text className="text-center text-forest-deep">

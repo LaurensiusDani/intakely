@@ -5,7 +5,7 @@ import type { ActivityMapProps, RoutePoint } from "./activityTypes";
 const defaultPoint = { lat: -6.1754, lng: 106.8272 };
 const toMapCoordinate = ({ lat, lng }: RoutePoint) => ({ latitude: lat, longitude: lng });
 
-export function ActivityMap({ origin, destination, coordinates, selected, center, onSelect }: ActivityMapProps) {
+export function ActivityMap({ origin, destination, coordinates, selected, center, onSelect, preview = false }: ActivityMapProps) {
   const line = coordinates?.map(([lng, lat]) => toMapCoordinate({ lat, lng })) ?? [];
   const points = [...line];
   if (origin) points.push(toMapCoordinate(origin));
@@ -21,7 +21,7 @@ export function ActivityMap({ origin, destination, coordinates, selected, center
   }
 
   return (
-    <View className="h-64 overflow-hidden rounded-2xl bg-forest-soft">
+    <View className={(preview ? "flex-1" : "h-64") + " overflow-hidden rounded-2xl bg-forest-soft"}>
       <MapView
         style={StyleSheet.absoluteFill}
         initialRegion={{
@@ -31,12 +31,14 @@ export function ActivityMap({ origin, destination, coordinates, selected, center
         }}
         onPress={onSelect ? ({ nativeEvent: { coordinate } }) =>
           onSelect({ lat: coordinate.latitude, lng: coordinate.longitude }) : undefined}
-        showsScale
+        showsScale={!preview}
         toolbarEnabled={false}
+        liteMode={preview}
+        loadingBackgroundColor="#E9EEDD"
       >
         {line.length > 1 && <Polyline coordinates={line} strokeColor="#087F57" strokeWidth={5} />}
-        {origin && <Marker coordinate={toMapCoordinate(origin)} title="Starting point" pinColor="#16834F" />}
-        {destination && <Marker coordinate={toMapCoordinate(destination)} title="Destination" />}
+        {!preview && origin && <Marker coordinate={toMapCoordinate(origin)} title="Starting point" pinColor="#16834F" />}
+        {!preview && destination && <Marker coordinate={toMapCoordinate(destination)} title="Destination" />}
         {selected && <Marker coordinate={toMapCoordinate(selected)} title="Selected location" pinColor="#16834F" />}
       </MapView>
     </View>

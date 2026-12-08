@@ -24,7 +24,7 @@
           "Mitra"
         ],
         "summary": "Cari nutrisi bahan per 100 gram",
-        "description": "USDA FoodData Central search returns numeric fdcId and a string id. Without a configured USDA key this partner lookup serves the labeled sample. Batas partner adalah 2 request/detik per kunci dan 20 request/detik bersama.",
+        "description": "USDA FoodData Central search returns numeric fdcId and a string id. Without a configured USDA key this partner lookup serves the labeled sample. Batas partner adalah 10 request/detik per kunci dan 20 request/detik bersama.",
         "security": [
           {
             "PartnerApiKey": []
@@ -3224,7 +3224,7 @@
   "tags": [
     {
       "name": "Mitra",
-      "description": "Cari bahan dan bandingkan nutrisi per 100 g. Batas 2 request/detik per kunci dengan burst 5, dan 20 request/detik bersama dengan burst 20."
+      "description": "Cari bahan dan bandingkan nutrisi per 100 g. Batas 10 request/detik per kunci dengan burst 5, dan 20 request/detik bersama dengan burst 20."
     },
     {
       "name": "Health",

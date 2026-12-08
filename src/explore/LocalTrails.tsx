@@ -1,4 +1,4 @@
-import { SymbolView } from "expo-symbols";
+import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, Linking, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -6,33 +6,57 @@ import { Screen } from "../components/Screen";
 import { getLocalTrails, getNearbyStops } from "../services/ApiService";
 import { useSession } from "../session";
 import type { RoutePoint } from "./activityTypes";
+import { ExploreIcon, type ExploreIconName } from "./ExploreIcon";
 import { readCurrentLocation } from "./location";
 import type { LocalTrail, NearbyStop, TrailFilters } from "./trailTypes";
 
 type ListState<Item> = { status: "loading" | "error" } | { status: "ready"; items: Item[] };
-type Tab = "Trails" | "Nearby Stops";
+const tabIcons = { Trails: "terrain", "Nearby Stops": "location_on" } as const;
+type Tab = keyof typeof tabIcons;
+const tabs = Object.keys(tabIcons) as Tab[];
 
 const radii = [1000, 3000, 5000];
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
-function Button({ label, onPress, secondary = false, disabled = false }: {
+const nearbyArtwork = {
+  location: require("../../Design/Explore_Asset/NearbyStops/location.png"),
+  empty: require("../../Design/Explore_Asset/NearbyStops/empty.png"),
+  unavailable: require("../../Design/Explore_Asset/NearbyStops/unavailable.png"),
+};
+
+function Button({ label, onPress, secondary = false, disabled = false, icon, trailingIcon }: {
   label: string; onPress: () => void; secondary?: boolean; disabled?: boolean;
+  icon?: ExploreIconName; trailingIcon?: ExploreIconName;
 }) {
+  const color = secondary ? "#0F4D39" : "#FFFFFF";
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
-      className={"min-h-11 items-center justify-center rounded-xl px-4 py-2 " +
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled}
+      className={"min-h-11 flex-row items-center justify-center gap-2 rounded-xl px-4 py-2 " +
         (secondary ? "bg-[#E1EED5]" : "bg-forest") + (disabled ? " opacity-60" : "")}>
-      <Text className={"text-center font-bold " + (secondary ? "text-forest-deep" : "text-white")}>{label}</Text>
+      {icon && <ExploreIcon name={icon} size={18} color={color} />}
+      <Text className={"shrink text-center font-bold " + (secondary ? "text-forest-deep" : "text-white")}>{label}</Text>
+      {trailingIcon && <ExploreIcon name={trailingIcon} size={18} color={color} />}
     </Pressable>
   );
 }
 
-function Notice({ title, text, action }: { title: string; text: string; action?: { label: string; run: () => void } }) {
+function Notice({ title, text, icon, artwork, action }: {
+  title: string; text: string; icon?: ExploreIconName; artwork?: number;
+  action?: { label: string; run: () => void; icon?: ExploreIconName };
+}) {
   return (
-    <View accessibilityLiveRegion="polite" className="gap-3 rounded-2xl bg-forest-soft p-5">
-      <Text className="text-lg font-bold text-forest-deep">{title}</Text>
-      <Text className="text-forest-deep">{text}</Text>
-      {action && <Button label={action.label} onPress={action.run} />}
+    <View accessibilityLiveRegion="polite" className={"gap-3 rounded-2xl p-5" + (artwork ? "" : " bg-forest-soft")}>
+      {artwork ? (
+        <Image source={artwork} contentFit="contain" accessible={false}
+          style={{ alignSelf: "center", width: "70%", maxWidth: 180, height: 112 }} />
+      ) : icon && (
+        <View className="h-14 w-14 self-center items-center justify-center rounded-2xl bg-[#D6EAC9]">
+          <ExploreIcon name={icon} size={30} />
+        </View>
+      )}
+      <Text className="text-center text-lg font-bold text-forest-deep">{title}</Text>
+      <Text className="text-center text-forest-deep">{text}</Text>
+      {action && <Button label={action.label} onPress={action.run} icon={action.icon} />}
     </View>
   );
 }
@@ -46,18 +70,21 @@ function Loading({ label }: { label: string }) {
   );
 }
 
-function TrailFacts({ trail }: { trail: LocalTrail }) {
+function TrailFacts({ trail, detailed = false }: { trail: LocalTrail; detailed?: boolean }) {
   const facts = [
-    { label: "Distance", value: number.format(trail.distanceKm) + " km" },
-    { label: "Duration", value: number.format(trail.durationMin) + " min" },
-    { label: "Steps", value: number.format(trail.steps) },
-    { label: "Est. calories", value: number.format(trail.caloriesKcal) + " kcal" },
-  ];
+    { label: "Distance", icon: "location_on", value: number.format(trail.distanceKm) + " km" },
+    { label: "Duration", icon: "schedule", value: number.format(trail.durationMin) + " min" },
+    { label: "Steps", icon: "footprint", value: number.format(trail.steps) },
+    { label: "Est. calories", icon: "local_fire_department", value: number.format(trail.caloriesKcal) + " kcal" },
+  ] as const;
   return (
-    <View className="flex-row flex-wrap gap-x-4 gap-y-2">
-      {facts.map(({ label, value }) => (
-        <View key={label} className="flex-grow">
-          <Text className="font-semibold text-forest-deep">{value}</Text>
+    <View className="flex-row flex-wrap gap-x-3 gap-y-2">
+      {facts.map(({ label, icon, value }) => (
+        <View key={label} className={"flex-grow" + (detailed ? " items-center" : "")}>
+          <View className={(detailed ? "items-center gap-1" : "flex-row items-center gap-1")}>
+            <ExploreIcon name={icon} size={detailed ? 20 : 16} />
+            <Text className="font-semibold text-forest-deep">{value}</Text>
+          </View>
           <Text className="text-xs text-forest-deep">{label}</Text>
         </View>
       ))}
@@ -68,8 +95,41 @@ function TrailFacts({ trail }: { trail: LocalTrail }) {
 function TrailBadges({ trail }: { trail: LocalTrail }) {
   return (
     <View className="flex-row flex-wrap gap-2">
-      {!!trail.theme && <Text className="rounded-full bg-[#E4EED7] px-3 py-1 text-forest-deep">{trail.theme}</Text>}
-      {!!trail.difficulty && <Text className="rounded-full bg-[#F3E8BE] px-3 py-1 text-forest-deep">{trail.difficulty}</Text>}
+      {!!trail.theme && (
+        <View className="max-w-full flex-row items-center gap-1.5 rounded-full bg-[#E4EED7] px-3 py-1">
+          <ExploreIcon name="eco" size={16} />
+          <Text className="shrink text-forest-deep">{trail.theme}</Text>
+        </View>
+      )}
+      {!!trail.difficulty && (
+        <View className="max-w-full flex-row items-center gap-1.5 rounded-full bg-[#F3E8BE] px-3 py-1">
+          <ExploreIcon name="signal_cellular_alt" size={16} color="#845900" />
+          <Text className="shrink text-forest-deep">{trail.difficulty}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const trailArtwork = new Map<string, number>([
+  ["alam", require("../../Design/Explore_Asset/LocalTrails/alam.jpg")],
+  ["arsitektur", require("../../Design/Explore_Asset/LocalTrails/arsitektur.jpg")],
+  ["heritage", require("../../Design/Explore_Asset/LocalTrails/heritage.jpg")],
+  ["kuliner", require("../../Design/Explore_Asset/LocalTrails/kuliner.jpg")],
+  ["sejarah", require("../../Design/Explore_Asset/LocalTrails/sejarah.jpg")],
+]);
+
+function TrailArtwork({ theme, detailed = false, fallback }: {
+  theme: string; detailed?: boolean; fallback?: number;
+}) {
+  const source = trailArtwork.get(theme.trim().toLowerCase());
+  return (
+    <View className={(detailed ? "h-[72px] w-24" : "h-[54px] w-[72px]") +
+      " shrink-0 items-center justify-center overflow-hidden rounded-xl bg-forest-soft"}>
+      {source || fallback ? (
+        <Image source={source ?? fallback} contentFit={source ? "cover" : "contain"}
+          accessible={false} style={{ width: "100%", height: "100%" }} />
+      ) : <ExploreIcon name="terrain" size={22} />}
     </View>
   );
 }
@@ -86,16 +146,27 @@ function TrailSheet({ trail, close }: { trail: LocalTrail; close: () => void }) 
               <Text accessibilityRole="header" className="flex-1 text-2xl font-bold text-forest-deep">{trail.title}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close}
                 className="h-11 w-11 items-center justify-center">
-                <SymbolView name={{ android: "close", ios: "xmark", web: "close" }} size={22} tintColor="#0F4D39" />
+                <ExploreIcon name="close" size={22} />
               </Pressable>
             </View>
-            <Text className="text-forest-deep">{trail.city}</Text>
-            <TrailBadges trail={trail} />
+            <View className="flex-row items-center gap-3">
+              <View className="flex-1 gap-2">
+                <View className="flex-row items-center gap-1.5">
+                  <ExploreIcon name="location_on" size={16} />
+                  <Text className="shrink text-forest-deep">{trail.city}</Text>
+                </View>
+                <TrailBadges trail={trail} />
+              </View>
+              <TrailArtwork theme={trail.theme} detailed />
+            </View>
             {!!trail.description && <Text className="text-base leading-6 text-forest-deep">{trail.description}</Text>}
-            <Text className="rounded-xl bg-forest-soft px-4 py-3 font-semibold text-forest-deep">
-              {number.format(trail.stopsCount)} {trail.stopsCount === 1 ? "stopping point" : "stopping points"}
-            </Text>
-            <TrailFacts trail={trail} />
+            <View className="flex-row items-center gap-2 rounded-xl bg-forest-soft px-4 py-3">
+              <ExploreIcon name="location_on" size={24} />
+              <Text className="shrink font-semibold text-forest-deep">
+                {number.format(trail.stopsCount)} {trail.stopsCount === 1 ? "stopping point" : "stopping points"}
+              </Text>
+            </View>
+            <TrailFacts trail={trail} detailed />
           </ScrollView>
         </SafeAreaView>
       </View>
@@ -117,6 +188,7 @@ export function LocalTrails({ goBack, estimateRoute }: { goBack: () => void; est
   const [filterError, setFilterError] = useState("");
   const [filters, setFilters] = useState<TrailFilters>({});
   const [trails, setTrails] = useState<ListState<LocalTrail>>({ status: "loading" });
+  const [trailThemes, setTrailThemes] = useState(() => new Map<string, string>());
   const [selectedTrail, setSelectedTrail] = useState<LocalTrail>();
   const [radius, setRadius] = useState(1000);
   const [nearby, setNearby] = useState<ListState<NearbyStop>>({ status: "loading" });
@@ -130,7 +202,15 @@ export function LocalTrails({ goBack, estimateRoute }: { goBack: () => void; est
     if (!token) return;
     let active = true;
     void getLocalTrails(token, filters)
-      .then(({ trails: items }) => { if (active) setTrails({ status: "ready", items }); })
+      .then(({ trails: items }) => {
+        if (!active) return;
+        setTrails({ status: "ready", items });
+        setTrailThemes(previous => {
+          const themes = new Map(previous);
+          for (const trail of items) themes.set(trail.title, trail.theme);
+          return themes;
+        });
+      })
       .catch(() => { if (active) setTrails({ status: "error" }); });
     return () => { active = false; };
   }, [token, filters]);
@@ -191,15 +271,17 @@ export function LocalTrails({ goBack, estimateRoute }: { goBack: () => void; est
     <Screen title="Local Trails" leading={
       <Pressable accessibilityRole="button" accessibilityLabel="Back to Explore" onPress={goBack}
         className="h-11 w-10 items-center justify-center">
-        <SymbolView name={{ android: "arrow_back", ios: "arrow.left", web: "arrow_back" }} size={24} tintColor="#0F4D39" />
+        <ExploreIcon name="arrow_back" size={24} />
       </Pressable>
     }>
       <View className="flex-row rounded-2xl bg-forest-soft p-1" accessibilityRole="tablist">
-        {(["Trails", "Nearby Stops"] as const).map(item => (
-          <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === tab }}
+        {tabs.map(item => (
+          <Pressable key={item} accessibilityRole="tab" accessibilityLabel={item} accessibilityState={{ selected: item === tab }}
             onPress={() => setTab(item)}
-            className={"min-h-11 flex-1 items-center justify-center rounded-xl px-2 " + (item === tab ? "bg-forest" : "")}>
-            <Text className={"text-center font-bold " + (item === tab ? "text-white" : "text-forest-deep")}>{item}</Text>
+            className={"min-h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl px-2 py-1 " +
+              (item === tab ? "bg-forest" : "")}>
+            <ExploreIcon name={tabIcons[item]} size={18} color={item === tab ? "#FFFFFF" : "#0F4D39"} />
+            <Text className={"shrink text-center font-bold " + (item === tab ? "text-white" : "text-forest-deep")}>{item}</Text>
           </Pressable>
         ))}
       </View>
@@ -224,27 +306,28 @@ export function LocalTrails({ goBack, estimateRoute }: { goBack: () => void; est
           </View>
 
           {trails.status === "loading" && <Loading label="Loading trails…" />}
-          {trails.status === "error" && <Notice title="Trails unavailable"
+          {trails.status === "error" && <Notice title="Trails unavailable" icon="cloud_off"
             text="The trail service couldn’t complete your request."
-            action={{ label: "Try again", run: () => refreshTrails({ ...filters }) }} />}
+            action={{ label: "Try again", icon: "refresh", run: () => refreshTrails({ ...filters }) }} />}
           {trails.status === "ready" && (
             trails.items.length ? trails.items.map(trail => (
               <Pressable key={trail.id} accessibilityRole="button" accessibilityLabel={"Details for " + trail.title}
                 onPress={() => setSelectedTrail(trail)} className="gap-3 rounded-2xl border border-forest/20 bg-[#FFFCF7] p-4">
                 <View className="flex-row items-center gap-3">
-                  <View className="h-11 w-11 items-center justify-center rounded-xl bg-forest-soft">
-                    <SymbolView name={{ android: "terrain", ios: "mountain.2", web: "terrain" }} size={22} tintColor="#176B50" />
-                  </View>
+                  <TrailArtwork theme={trail.theme} />
                   <View className="flex-1">
                     <Text className="text-lg font-bold text-forest-deep">{trail.title}</Text>
-                    <Text className="text-forest-deep">{trail.city}</Text>
+                    <View className="flex-row items-center gap-1.5">
+                      <ExploreIcon name="location_on" size={16} />
+                      <Text className="shrink text-forest-deep">{trail.city}</Text>
+                    </View>
                   </View>
-                  <SymbolView name={{ android: "chevron_right", ios: "chevron.right", web: "chevron_right" }} size={20} tintColor="#0F4D39" />
+                  <ExploreIcon name="chevron_right" size={20} />
                 </View>
                 <TrailBadges trail={trail} />
                 <TrailFacts trail={trail} />
               </Pressable>
-            )) : <Notice title="No trails found" text={
+            )) : <Notice title="No trails found" icon="signpost" text={
               filters.minKcal === undefined && filters.maxKcal === undefined
                 ? "There are no trails in the catalog right now." : "Try widening the estimated calorie range."
             } />
@@ -252,10 +335,10 @@ export function LocalTrails({ goBack, estimateRoute }: { goBack: () => void; est
         </>
       ) : (
         <>
-          <Button label={locating ? "Getting your location…" : "Use my location"} onPress={() => void locateForStops()}
+          <Button label={locating ? "Getting your location…" : "Use my location"} onPress={() => void locateForStops()} icon="my_location"
             disabled={locating} secondary={!!location} />
           {locating ? <Loading label="Finding your location…" /> : !location ? (
-            <Notice title="Search around you"
+            <Notice title="Search around you" artwork={nearbyArtwork.location}
               text={locationMessage || "Use your location to find nearby cultural stops and local businesses."}
               action={showSettings ? { label: "Open Settings", run: () => void Linking.openSettings().catch(() =>
                 setLocationMessage("Open your phone settings to allow location access.")) } : undefined} />
@@ -274,31 +357,48 @@ export function LocalTrails({ goBack, estimateRoute }: { goBack: () => void; est
                 </View>
               </View>
               {nearby.status === "loading" && <Loading label="Finding nearby stops…" />}
-              {nearby.status === "error" && <Notice title="Service unavailable"
+              {nearby.status === "error" && <Notice title="Service unavailable" artwork={nearbyArtwork.unavailable}
                 text="The nearby stops service couldn’t complete your request."
-                action={{ label: "Try again", run: () => { setNearby({ status: "loading" }); setNearbyAttempt(count => count + 1); } }} />}
+                action={{ label: "Try again", icon: "refresh", run: () => { setNearby({ status: "loading" }); setNearbyAttempt(count => count + 1); } }} />}
               {nearby.status === "ready" && (
                 nearby.items.length ? nearby.items.map(stop => (
                   <View key={stop.id} className="gap-2 rounded-2xl border border-forest/20 bg-[#FFFCF7] p-4">
-                    <Text className="text-lg font-bold text-forest-deep">{stop.name}</Text>
-                    <Text className="text-forest-deep">{stop.trailTitle}</Text>
-                    <Text className="text-forest-deep">{number.format(stop.distanceM / 1000)} km (straight-line distance)</Text>
+                    <View className="flex-row items-start gap-3">
+                      <TrailArtwork theme={trailThemes.get(stop.trailTitle) ?? ""} fallback={nearbyArtwork.location} />
+                      <View className="flex-1 gap-1">
+                        <Text className="text-lg font-bold text-forest-deep">{stop.name}</Text>
+                        <View className="flex-row items-center gap-2">
+                          <ExploreIcon name="location_on" size={16} />
+                          <Text className="shrink text-forest-deep">{stop.trailTitle}</Text>
+                        </View>
+                        <View className="flex-row items-center gap-2">
+                          <ExploreIcon name="straighten" size={16} />
+                          <Text className="shrink text-forest-deep">{number.format(stop.distanceM / 1000)} km (straight-line distance)</Text>
+                        </View>
+                      </View>
+                    </View>
                     {(!!stop.businessName || !!stop.promotion) && (
-                      <View className="gap-1 rounded-xl bg-[#EEF2D8] p-3">
-                        {!!stop.businessName && <Text className="font-semibold text-forest-deep">{stop.businessName}</Text>}
-                        {!!stop.promotion && <Text className="text-forest-deep">{stop.promotion}</Text>}
+                      <View className="flex-row items-start gap-2 rounded-xl bg-[#EEF2D8] p-3">
+                        <ExploreIcon name="storefront" size={18} />
+                        <View className="flex-1 gap-1">
+                          {!!stop.businessName && <Text className="font-semibold text-forest-deep">{stop.businessName}</Text>}
+                          {!!stop.promotion && <Text className="text-forest-deep">{stop.promotion}</Text>}
+                        </View>
                       </View>
                     )}
-                    <Button label="Estimate route" onPress={() => estimateRoute(stop)} secondary />
+                    <Button label="Estimate route" onPress={() => estimateRoute(stop)} trailingIcon="arrow_forward" secondary />
                   </View>
-                )) : <Notice title="No nearby stops found"
+                )) : <Notice title="No nearby stops found" artwork={nearbyArtwork.empty}
                   text={"No stops were found within " + radius / 1000 + " km. Try changing the search radius."} />
               )}
             </>
           )}
         </>
       )}
-      <Text className="text-center text-xs text-forest-deep">Trail data by Nusajalur</Text>
+      <View className="flex-row items-center justify-center gap-1.5">
+        <ExploreIcon name="info" size={14} />
+        <Text className="shrink text-center text-xs text-forest-deep">Trail data by Nusajalur</Text>
+      </View>
       {selectedTrail && <TrailSheet trail={selectedTrail} close={() => setSelectedTrail(undefined)} />}
     </Screen>
   );

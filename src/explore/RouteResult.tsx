@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, View } from "react-native";
 import { ActivityMap } from "./ActivityMap";
+import { ExploreIcon } from "./ExploreIcon";
 import type { ActivityMode, RouteEstimate, RoutePoints, RouteTerrain } from "./activityTypes";
 
-const modes = { walk: "Walk", jog: "Jog", run: "Run" } as const;
+const modes = {
+  walk: { label: "Walk", icon: "directions_walk" },
+  jog: { label: "Jog", icon: "directions_run" },
+  run: { label: "Run", icon: "sprint" },
+} as const;
 const terrainLabels = { flat: "Flat", moderate: "Moderate", hilly: "Hilly" } as const;
 const distance = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
@@ -32,29 +37,35 @@ export function RouteResult({ estimate, terrain, points }: {
   return (
     <>
       <ActivityMap origin={points.origin} destination={points.destination} coordinates={estimate.route.geometry.coordinates} />
-      <Text className="rounded-xl bg-forest-soft px-4 py-3 text-2xl font-bold text-forest-deep">
-        {distance.format(estimate.distanceM / 1000)} km
-      </Text>
+      <View className="flex-row items-center gap-3 rounded-xl bg-forest-soft px-4 py-3">
+        <ExploreIcon name="route" size={24} />
+        <Text className="shrink text-2xl font-bold text-forest-deep">{distance.format(estimate.distanceM / 1000)} km</Text>
+      </View>
       <View className="flex-row gap-2">
         {(Object.keys(modes) as ActivityMode[]).map(id => (
           <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: mode === id }}
-            onPress={() => setMode(id)}
-            className={"min-h-11 flex-1 items-center justify-center rounded-xl " + (mode === id ? "bg-forest" : "bg-forest-soft")}>
-            <Text className={"font-bold " + (mode === id ? "text-white" : "text-forest-deep")}>{modes[id]}</Text>
+            accessibilityLabel={modes[id].label} onPress={() => setMode(id)}
+            className={"min-h-11 flex-1 flex-row flex-wrap items-center justify-center gap-1.5 rounded-xl px-2 py-2 " +
+              (mode === id ? "bg-forest" : "bg-forest-soft")}>
+            <ExploreIcon name={modes[id].icon} color={mode === id ? "#FFFFFF" : "#0F4D39"} />
+            <Text className={"font-bold " + (mode === id ? "text-white" : "text-forest-deep")}>{modes[id].label}</Text>
           </Pressable>
         ))}
       </View>
       {selected && (
         <View className="flex-row flex-wrap gap-4 rounded-2xl bg-[#FFF0D8] p-4">
           <View className="flex-grow gap-1">
+            <ExploreIcon name="timer" />
             <Text className="text-forest-deep">Time</Text>
             <Text className="text-lg font-bold text-forest-deep">{selected.durationMin} min</Text>
           </View>
           <View className="flex-grow gap-1">
+            <ExploreIcon name="speed" />
             <Text className="text-forest-deep">Pace</Text>
             <Text className="text-lg font-bold text-forest-deep">{pace} min/km</Text>
           </View>
           <View className="flex-grow gap-1">
+            <ExploreIcon name="local_fire_department" />
             <Text className="text-forest-deep">Estimated calories</Text>
             <Text className="text-lg font-bold text-forest-deep">{selected.caloriesKcal} kcal</Text>
           </View>
@@ -68,18 +79,31 @@ export function RouteResult({ estimate, terrain, points }: {
             <Text className="text-forest-deep">Loading terrain…</Text>
           </View>
         ) : terrain === "error" ? (
-          <Text className="text-forest-deep">Terrain unavailable. You can still use the route estimate.</Text>
+          <View className="flex-row items-start gap-2">
+            <ExploreIcon name="warning" color="#8A5312" />
+            <Text className="flex-1 text-forest-deep">Terrain unavailable. You can still use the route estimate.</Text>
+          </View>
         ) : (
           <View className="flex-row flex-wrap items-center gap-3">
-            <Text className="rounded-xl bg-[#EEE6C1] px-3 py-2 font-bold text-forest-deep">{terrainLabels[terrain.level]}</Text>
-            <Text className="text-forest-deep">{terrain.elevationGainM} m uphill</Text>
-            <Text className="text-forest-deep">{terrain.elevationLossM} m downhill</Text>
+            <View className="flex-row items-center gap-1.5 rounded-xl bg-[#EEE6C1] px-3 py-2">
+              <ExploreIcon name="terrain" size={18} />
+              <Text className="font-bold text-forest-deep">{terrainLabels[terrain.level]}</Text>
+            </View>
+            <View className="flex-row items-center gap-1">
+              <ExploreIcon name="arrow_upward" size={16} />
+              <Text className="text-forest-deep">{terrain.elevationGainM} m uphill</Text>
+            </View>
+            <View className="flex-row items-center gap-1">
+              <ExploreIcon name="arrow_downward" size={16} />
+              <Text className="text-forest-deep">{terrain.elevationLossM} m downhill</Text>
+            </View>
           </View>
         )}
       </View>
       <Pressable accessibilityRole="link" onPress={() => void openMaps()}
-        className="min-h-12 items-center justify-center rounded-xl bg-[#D6EAC9] px-4 py-2">
-        <Text className="text-base font-bold text-forest-deep">Open in Maps</Text>
+        className="min-h-12 flex-row items-center justify-center gap-2 rounded-xl bg-[#D6EAC9] px-4 py-2">
+        <Text className="shrink text-base font-bold text-forest-deep">Open in Maps</Text>
+        <ExploreIcon name="open_in_new" />
       </Pressable>
       {mapsError && <Text accessibilityLiveRegion="polite" className="text-red-800">Couldn’t open Maps. Try again.</Text>}
       <Text className="text-center text-xs leading-5 text-forest-deep">

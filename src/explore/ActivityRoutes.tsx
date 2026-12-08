@@ -1,5 +1,4 @@
 import { Image } from "expo-image";
-import { SymbolView } from "expo-symbols";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator, BackHandler, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View,
@@ -10,6 +9,7 @@ import { getActivityEstimate, getActivityTerrain, getProfile } from "../services
 import { useSession } from "../session";
 import { ActivityMap } from "./ActivityMap";
 import { readCurrentLocation } from "./location";
+import { ExploreIcon, type ExploreIconName } from "./ExploreIcon";
 import { RouteResult } from "./RouteResult";
 import type { RouteEstimate, RouteInput, RoutePoint, RouteTerrain } from "./activityTypes";
 
@@ -27,14 +27,32 @@ function decimal(raw: string) {
   return /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
 }
 
-function Action({ label, onPress, secondary = false, disabled = false }: {
+function Action({ label, onPress, secondary = false, disabled = false, icon, trailingIcon }: {
   label: string; onPress: () => void; secondary?: boolean; disabled?: boolean;
+  icon?: ExploreIconName; trailingIcon?: ExploreIconName;
+}) {
+  const iconColor = secondary ? "#0F4D39" : "#FFFFFF";
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+      className={"min-h-12 flex-row items-center justify-center gap-2 rounded-xl px-3 py-2 " +
+        (secondary ? "bg-[#D6EAC9]" : "bg-forest") + (disabled ? " opacity-50" : "")}>
+      {icon && <ExploreIcon name={icon} color={iconColor} />}
+      <Text className={"shrink text-center text-base font-bold " + (secondary ? "text-forest-deep" : "text-white")}>{label}</Text>
+      {trailingIcon && <ExploreIcon name={trailingIcon} color={iconColor} />}
+    </Pressable>
+  );
+}
+
+function MapPickerButton({ label, onPress, disabled = false }: {
+  label: string; onPress: () => void; disabled?: boolean;
 }) {
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-      className={"min-h-12 items-center justify-center rounded-xl px-4 py-2 " +
-        (secondary ? "bg-[#D6EAC9]" : "bg-forest") + (disabled ? " opacity-50" : "")}>
-      <Text className={"text-center text-base font-bold " + (secondary ? "text-forest-deep" : "text-white")}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+      className={"min-h-12 flex-row items-center gap-3 rounded-xl border border-forest/25 px-3 py-2" +
+        (disabled ? " opacity-50" : "")}>
+      <ExploreIcon name="map" size={22} />
+      <Text className="flex-1 text-base text-forest-deep">Choose on map</Text>
+      <ExploreIcon name="chevron_right" size={18} />
     </Pressable>
   );
 }
@@ -183,7 +201,7 @@ export function ActivityRoutes({ backToExplore, initialDestination, initialDesti
   const leading = (
     <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack}
       className="h-11 w-10 items-center justify-center">
-      <SymbolView name={{ android: "arrow_back", ios: "arrow.left", web: "arrow_back" }} size={24} tintColor="#0F4D39" />
+      <ExploreIcon name="arrow_back" size={24} />
     </Pressable>
   );
 
@@ -195,7 +213,7 @@ export function ActivityRoutes({ backToExplore, initialDestination, initialDesti
         onChangeText={setLatitude} autoCorrect={false} autoCapitalize="none" />
       <TextInput className={inputStyle} accessibilityLabel="Longitude" placeholder="Longitude" value={longitude}
         onChangeText={setLongitude} autoCorrect={false} autoCapitalize="none" />
-      <Action label="Confirm location" onPress={confirmPin} disabled={!pin} />
+      <Action label="Confirm location" icon="location_on" onPress={confirmPin} disabled={!pin} />
     </Screen>
   );
 
@@ -204,18 +222,45 @@ export function ActivityRoutes({ backToExplore, initialDestination, initialDesti
       {result.status === "ready" ? (
         <RouteResult estimate={result.estimate} terrain={result.terrain} points={submitted} />
       ) : result.status === "loading" ? (
-        <View accessibilityLiveRegion="polite" className="min-h-[240px] items-center justify-center gap-3 rounded-2xl bg-forest-soft p-6">
-          <ActivityIndicator size="large" color="#176B50" />
-          <Text className="text-lg font-bold text-forest-deep">Estimating your route…</Text>
-          <Text className="text-center text-forest-deep">Calculating distance, time, pace, and calories.</Text>
+        <View accessibilityLiveRegion="polite" accessibilityState={{ busy: true }} className="overflow-hidden rounded-2xl">
+          <View className="h-36 items-center justify-center overflow-hidden rounded-2xl bg-[#E9EEDD]">
+            <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+              style={StyleSheet.absoluteFill} className="opacity-30">
+              <ActivityMap origin={submitted.origin} destination={submitted.destination} preview />
+            </View>
+            <ActivityIndicator size="large" color="#176B50" />
+          </View>
+          <View className="items-center gap-2 px-4 pt-4">
+            <Text className="text-lg font-bold text-forest-deep">Estimating your route…</Text>
+            <Text className="max-w-[240px] text-center text-sm leading-5 text-forest-deep">
+              Calculating distance, time, pace, and calories.
+            </Text>
+          </View>
+          <View className="gap-3 px-5 pb-4 pt-6">
+            <View className="flex-row items-center gap-2.5">
+              <View className="h-4 w-4 items-center justify-center">
+                <ExploreIcon name="route" size={16} color="#176B50" />
+              </View>
+              <Text className="flex-1 text-sm font-semibold text-forest-deep">Finding route</Text>
+            </View>
+            {["Calculating estimates", "Loading terrain data"].map(label => (
+              <View key={label} className="flex-row items-center gap-2.5">
+                <View className="h-4 w-4 rounded-full border border-forest/35" />
+                <Text className="flex-1 text-sm text-forest-deep">{label}</Text>
+              </View>
+            ))}
+          </View>
         </View>
       ) : (
         <>
           {result.status === "no-route" && <ActivityMap origin={submitted.origin} destination={submitted.destination} />}
           <View accessibilityLiveRegion="polite" className="gap-2 rounded-2xl bg-[#FFF0D8] p-5">
-            <Text className="text-xl font-bold text-forest-deep">
-              {result.status === "no-route" ? "No route found" : result.status === "busy" ? "Route service busy" : "Estimation unavailable"}
-            </Text>
+            <View className="flex-row items-center gap-2">
+              <ExploreIcon name={result.status === "no-route" ? "info" : result.status === "busy" ? "warning" : "wifi_off"} size={24} />
+              <Text className="flex-1 text-xl font-bold text-forest-deep">
+                {result.status === "no-route" ? "No route found" : result.status === "busy" ? "Route service busy" : "Estimation unavailable"}
+              </Text>
+            </View>
             <Text className="text-forest-deep">
               {result.status === "no-route"
                 ? "Try different locations. Walking routes must be between 200 m and 15 km."
@@ -224,7 +269,7 @@ export function ActivityRoutes({ backToExplore, initialDestination, initialDesti
             </Text>
           </View>
           {result.status === "no-route" ? <Action label="Try another destination" onPress={goBack} secondary /> :
-            <Action label="Try again" onPress={() => void runEstimate(submitted)} />}
+            <Action label="Try again" icon="refresh" onPress={() => void runEstimate(submitted)} />}
         </>
       )}
     </Screen>
@@ -244,14 +289,24 @@ export function ActivityRoutes({ backToExplore, initialDestination, initialDesti
       <View className="gap-4 rounded-2xl border border-forest/15 p-3">
         <View className="gap-2">
           <Text className="text-lg font-bold text-forest-deep">Starting point</Text>
-          <View className="flex-row items-center gap-2">
-            <Text className="flex-1 rounded-xl border border-forest/25 p-3 text-forest-deep">
-              {origin ? (originIsCurrent ? "Current location" : pinLabel(origin)) : "Select a starting point"}
-            </Text>
-            <Action label={locationBusy ? "Locating…" : "Use my location"} onPress={() => void locateOrigin()}
-              disabled={locationBusy} secondary />
+          <View className="flex-row items-stretch gap-2">
+            <View className="min-h-12 flex-1 flex-row items-center gap-2 rounded-xl border border-forest/25 px-3 py-2">
+              <ExploreIcon name="my_location" size={22} />
+              <Text className="flex-1 text-forest-deep">
+                {origin ? (originIsCurrent ? "Current location" : pinLabel(origin)) : "Select a starting point"}
+              </Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Use my location"
+              accessibilityState={{ busy: locationBusy }} disabled={locationBusy} onPress={() => void locateOrigin()}
+              className={"min-h-12 w-[31%] max-w-[110px] flex-row items-center justify-start gap-1.5 rounded-xl bg-[#E4F3D6] px-3 py-1.5" +
+                (locationBusy ? " opacity-60" : "")}>
+              {locationBusy ? <ActivityIndicator size="small" color="#176B50" /> : <ExploreIcon name="near_me" size={24} />}
+              <Text className="shrink text-left text-xs font-medium leading-4 text-forest-deep">
+                {locationBusy ? "Locating…" : "Use my\nlocation"}
+              </Text>
+            </Pressable>
           </View>
-          <Action label="Choose starting point on map" onPress={() => choose("Starting point")} disabled={locationBusy} secondary />
+          <MapPickerButton label="Choose starting point on map" onPress={() => choose("Starting point")} disabled={locationBusy} />
           {!!locationError && <Text accessibilityLiveRegion="polite" className="text-red-800">{locationError}</Text>}
           {settings && <Action label="Open Settings" onPress={() => void Linking.openSettings().catch(() =>
             setLocationError("Open your phone settings to allow location access."))} secondary />}
@@ -259,31 +314,39 @@ export function ActivityRoutes({ backToExplore, initialDestination, initialDesti
 
         <View className="gap-2">
           <Text className="text-lg font-bold text-forest-deep">Destination</Text>
-          <View className="flex-row items-center rounded-xl border border-forest/25">
-            <Text className="flex-1 p-3 text-forest-deep">{destination ? (destinationName || pinLabel(destination)) : "Select a destination"}</Text>
+          <View className="min-h-12 flex-row items-center gap-2 rounded-xl border border-forest/25 pl-3">
+            <ExploreIcon name="location_on" />
+            <Text className="flex-1 py-3 pr-3 text-forest-deep">{destination ? (destinationName || pinLabel(destination)) : "Select a destination"}</Text>
             {destination && (
               <Pressable accessibilityRole="button" accessibilityLabel="Clear destination" onPress={() => { setDestination(undefined); setDestinationName(undefined); }}
                 className="h-11 w-11 items-center justify-center">
-                <SymbolView name={{ android: "close", ios: "xmark", web: "close" }} size={18} tintColor="#0F4D39" />
+                <ExploreIcon name="close" size={18} />
               </Pressable>
             )}
           </View>
-          <Action label="Choose destination on map" onPress={() => choose("Destination")} secondary />
+          <MapPickerButton label="Choose destination on map" onPress={() => choose("Destination")} />
         </View>
 
         <View className="gap-2">
           <Text className="text-lg font-bold text-forest-deep">Weight (kg)</Text>
           <View className="flex-row items-center gap-3">
-            <TextInput accessibilityLabel="Weight (kg)" className={inputStyle + " w-32"} keyboardType="decimal-pad"
-              value={weight} onChangeText={setEditedWeight} placeholder="68" />
-            {editedWeight === undefined && profileWeight !== undefined &&
-              <Text className="flex-1 text-forest-deep">Using your latest weight from Profile.</Text>}
+            <View className="w-1/2 flex-row items-center gap-2 rounded-xl border border-forest/25 px-3">
+              <ExploreIcon name="weight" />
+              <TextInput accessibilityLabel="Weight (kg)" className="min-h-12 flex-1 text-base text-forest-deep" keyboardType="decimal-pad"
+                value={weight} onChangeText={setEditedWeight} placeholder="68" />
+            </View>
+            {editedWeight === undefined && profileWeight !== undefined && (
+              <View className="flex-1 flex-row items-center gap-1.5">
+                <Text className="flex-1 text-xs leading-4 text-forest-deep">Using your latest weight from Profile.</Text>
+                <ExploreIcon name="info" size={14} />
+              </View>
+            )}
           </View>
         </View>
       </View>
 
       {!!formError && <Text accessibilityLiveRegion="polite" className="text-red-800">{formError}</Text>}
-      <Action label="Estimate route" onPress={estimateRoute} disabled={locationBusy} />
+      <Action label="Estimate route" trailingIcon="arrow_forward" onPress={estimateRoute} disabled={locationBusy} />
     </Screen>
   );
 }
