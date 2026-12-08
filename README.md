@@ -1,86 +1,259 @@
 # Intakely
 
-Intakely adalah aplikasi Android untuk mencatat makanan, kalori, protein, dan air saat bulking, cutting, atau maintenance. Proyek Tugas 2 TST/PWAM kelompok **JensenHuang (K01)**.
+**Tugas 2 TST/PWAM · JensenHuang (K01)**
 
-- [URL microservice](https://jensenhuang.stei.fun/api)
-- [Swagger UI](https://jensenhuang.stei.fun/api/docs)
-- [Uji kesehatan API publik](https://jensenhuang.stei.fun/api/health)
-- [Dokumentasi backend Tugas 2 (PDF)](README.pdf)
-- [Kontrak API (OpenAPI 3.1)](docs/openapi.json)
+Intakely adalah aplikasi Android untuk mencatat makanan, kalori, protein, dan air saat bulking, cutting, atau maintenance.
 
-## Jalankan aplikasi
+| Akses | Tautan |
+| --- | --- |
+| Microservice | [URL API](https://jensenhuang.stei.fun/api) · [Health check publik](https://jensenhuang.stei.fun/api/health) |
+| Dokumentasi API | [Swagger UI](https://jensenhuang.stei.fun/api/docs) · [OpenAPI 3.1 publik](https://jensenhuang.stei.fun/api/openapi.json) · [OpenAPI di repo](docs/openapi.json) |
+| Dokumen proyek | [Dokumentasi backend Tugas 2 (PDF)](README.pdf) · [Catatan backend](backend/README.md) |
 
-Gunakan Node.js 22.13+ pada lini Node.js 22 dan Expo Go Android yang kompatibel dengan Expo SDK 58.
+## Daftar isi
+
+- [Gambaran proyek](#gambaran-proyek)
+- [Arsitektur container dan infrastruktur STB](#arsitektur-container-dan-infrastruktur-stb)
+- [Struktur direktori](#struktur-direktori)
+- [Prasyarat](#prasyarat)
+- [Menjalankan aplikasi secara lokal](#menjalankan-aplikasi-secara-lokal)
+- [Deploy ke STB](#deploy-ke-stb)
+- [Daftar endpoint API](#daftar-endpoint-api)
+- [Contoh request dan respons](#contoh-request-dan-respons)
+- [Akses API untuk mitra](#akses-api-untuk-mitra)
+- [Panduan demo di Expo Go](#panduan-demo-di-expo-go)
+- [Verifikasi](#verifikasi)
+- [Lisensi](#lisensi)
+
+## Gambaran proyek
+
+| Bagian | Fitur |
+| --- | --- |
+| **Diary** | Catat makanan dan air, cari makanan USDA, simpan makanan pribadi di My Foods, dan lihat asupan terhadap target yang berlaku untuk tanggal terpilih. |
+| **Reports** | Lihat ringkasan asupan dan tren berat badan per periode. |
+| **Profile** | Kelola akun, data tubuh, riwayat berat badan, dan target bertanggal efektif. |
+| **Explore** | Gunakan Activity Routes dari FullyFilled untuk estimasi rute dan medan, serta Local Trails dari Nusajalur untuk menemukan trek dan tempat singgah. Tempat singgah dapat dipilih sebagai tujuan rute. |
+| **API mitra** | Cari bahan dan bandingkan nutrisi per 100 g memakai `X-API-Key`. |
+
+## Arsitektur container dan infrastruktur STB
+
+```mermaid
+flowchart LR
+    User["Android · Expo Go"] --> CF["Cloudflare · HTTPS"]
+    Partner["Aplikasi mitra"] --> CF
+    CF --> Tunnel["cloudflared · Docker"]
+    Tunnel --> Gateway["Nginx · 127.0.0.1:80"]
+    Gateway --> PB["PocketBase · 8090"]
+    PB --> DB[("SQLite · pocketbase_data")]
+    PB --> USDA["USDA FoodData Central"]
+    PB --> FullyFilled["FullyFilled"]
+    PB --> Nusajalur["Nusajalur"]
+```
+
+| Komponen | Teknologi dan konfigurasi |
+| --- | --- |
+| Aplikasi | React Native, Expo SDK 58, Expo Router, dan TypeScript |
+| PocketBase | Versi 0.40.6, SQLite di volume Compose `pocketbase_data`, batas 0,5 CPU dan 256 MB |
+| Gateway | Nginx 1.28 Alpine, bind host `127.0.0.1:80`, batas 0,25 CPU dan 64 MB |
+| Tunnel | `cloudflared` di jaringan host Linux melalui profil Compose `tunnel`, batas 0,25 CPU dan 96 MB |
+| Host | STB ARM64 dengan Armbian. File deploy ada di USB pada `/mnt/storage/intakely`. |
+
+Cloudflare Tunnel meneruskan trafik HTTPS ke Nginx. Nginx membatasi request dan meneruskan route yang diizinkan ke PocketBase. Instalasi kelas memakai rute lokal STB melalui HTTP port 80 untuk API dan HTTPS port 1122 untuk aaPanel. Konektor Cloudflare juga dapat dijalankan lewat systemd jika deployment masih memakai konfigurasi tersebut.
+
+## Struktur direktori
+
+```text
+Intakely/
+├── src/
+│   ├── app/                     # Layar dan navigasi Expo Router
+│   ├── diary/                   # Logika tampilan Diary
+│   ├── explore/                 # Activity Routes dan Local Trails
+│   └── services/ApiService.js   # Request mobile ke backend Intakely
+├── backend/
+│   ├── pb_hooks/                # Route dan event handler PocketBase
+│   ├── pb_migrations/           # Riwayat skema database
+│   ├── src/
+│   │   ├── domain/              # Aturan porsi, target dan perbandingan nutrisi
+│   │   ├── application/         # Alur Diary, Profile, Reports dan Explore
+│   │   └── infrastructure/      # Adapter API eksternal dan repository
+│   ├── nginx.conf
+│   ├── build-stb.sh
+│   └── smoke-diary.mjs
+├── docs/                        # OpenAPI dan Swagger UI
+├── Design/                      # Desain layar dan aset
+├── tests/
+├── compose.yaml
+├── README.md
+└── README.pdf                   # Dokumentasi backend Tugas 2
+```
+
+## Prasyarat
+
+- Laptop dengan Node.js **22.13+ pada lini 22** dan npm.
+- Ponsel Android dengan Expo Go yang kompatibel dengan **Expo SDK 58**.
+- Untuk deploy backend, STB ARM64 dengan Armbian, Docker Compose, SSH, dan USB terpasang di `/mnt/storage`.
+
+## Menjalankan aplikasi secara lokal
+
+Jalankan perintah berikut dari folder proyek.
 
 ```sh
 npm ci
 npm start -- --go
 ```
 
-Pindai QR di Expo Go. Untuk demo, pilih **Create account**, gunakan email dan kata sandi fiktif, lalu selesaikan onboarding dan buka Diary. Kamu juga bisa login kembali dengan akun yang sama. Jika penilai membutuhkan akun siap pakai, bagikan kredensial melalui kanal pengumpulan yang privat.
+Pindai QR di Expo Go. Aplikasi memakai origin `https://jensenhuang.stei.fun` secara default. Untuk server lain, set `EXPO_PUBLIC_API_URL` ke origin tanpa akhiran `/api`.
 
-Aplikasi memakai origin `https://jensenhuang.stei.fun` secara default. Untuk server lain, set `EXPO_PUBLIC_API_URL` ke origin tanpa akhiran `/api`. Semua request mobile berada di `src/services/ApiService.js`.
+## Deploy ke STB
 
-## Backend di STB
+### Konfigurasi
 
-Cloudflare Tunnel meneruskan trafik API HTTPS ke Nginx pada `127.0.0.1:80`. Nginx meneruskan route yang diizinkan ke PocketBase 0.40.6, yang menyimpan data di SQLite melalui volume Compose `pocketbase_data`. Gateway dan PocketBase berjalan sebagai kontainer. Konektor dapat dijalankan lewat systemd atau service Compose `tunnel` pada jaringan host Linux. Kedua rute kelas memakai localhost pada STB (HTTP port 80 dan HTTPS port 1122).
+Simpan nilai konfigurasi di `/mnt/storage/intakely/.env` dengan mode `600`. `.env` diabaikan Git.
 
-Pencarian makanan memanggil USDA FoodData Central dengan API key dari [api.data.gov](https://api.data.gov/signup/). Simpan key di `/mnt/storage/intakely/.env` sebagai `USDA_API_KEY=...`; file ini tidak masuk git. Tanpa key, endpoint pencarian menjawab 503 dan fitur lain tetap berjalan.
+| Variabel | Kegunaan |
+| --- | --- |
+| `USDA_API_KEY` | Pencarian makanan dan API nutrisi mitra. Ambil key dari [api.data.gov](https://api.data.gov/signup/). |
+| `FULLYFILLED_API_KEY` | Estimasi rute dan medan di Activity Routes. |
+| `NUSAJALUR_API_KEY` | Katalog dan tempat singgah di Local Trails. |
+| `INTAKELY_PARTNER_KEY_HASHES` | Hash SHA-256 key yang diterbitkan Intakely untuk mitra, dipisahkan koma. |
+| `TUNNEL_TOKEN` | Konektor Cloudflare saat menggunakan service Compose `tunnel`. |
 
-Dari laptop, salin `compose.yaml` dan direktori `backend/` serta file `docs/swagger.html` dan `docs/openapi.json` ke `/mnt/storage/intakely` di STB ARM64. Lalu jalankan di STB:
+### Backend dan gateway
+
+Dari laptop, salin `compose.yaml`, direktori `backend/`, `docs/swagger.html`, dan `docs/openapi.json` ke jalur yang sama di `/mnt/storage/intakely`. Lalu jalankan perintah berikut di STB.
 
 ```sh
 cd /mnt/storage/intakely
-sudo docker compose config --quiet &&
+mountpoint -q /mnt/storage &&
+  sudo docker compose --profile tunnel config --quiet &&
   sh backend/build-stb.sh &&
-  sudo docker compose up -d --no-build --force-recreate
-sudo docker compose ps
+  sudo docker compose --profile tunnel up -d --no-build --force-recreate pocketbase gateway
+
+sudo docker compose --profile tunnel ps
 curl -fsS http://127.0.0.1/api/health
 ```
 
-Skrip build mengunduh ZIP PocketBase di host, memverifikasi SHA-256, lalu membangun image secara offline. Skrip memakai kembali image dengan versi PocketBase yang sesuai. Hook dan migrasi dibaca dari USB melalui bind mount read-only. Setelah memperbarui kode backend, buat ulang PocketBase dan gateway dengan perintah di atas. Untuk membangun ulang setelah perubahan Dockerfile pada versi yang sama, jalankan skrip dengan FORCE_BUILD=1. Volume data tetap dipakai ketika kontainer dibuat ulang.
+Skrip build mengunduh ZIP PocketBase di host, memverifikasi SHA-256, lalu membangun image secara offline. Skrip memakai kembali image dengan versi PocketBase yang sesuai. Jalankan dengan `FORCE_BUILD=1` jika perlu membangun ulang image pada versi yang sama setelah Dockerfile berubah. Modul backend, hook, dan migrasi dibaca dari USB melalui bind mount read-only. Compose memakai kembali volume database saat kontainer dibuat ulang.
 
-Jika yang berubah hanya `backend/nginx.conf`, salin file itu ke STB dan jalankan `sudo docker compose up -d --no-build --no-deps --force-recreate gateway` dari direktori proyek.
+### Gateway dan dokumentasi Swagger
 
-### Deploy dokumentasi Swagger
-
-Salin `compose.yaml`, `backend/nginx.conf`, `docs/swagger.html`, dan `docs/openapi.json` ke jalur yang sama di direktori proyek STB. Untuk perubahan dokumentasi ini, cukup buat ulang gateway:
+Untuk perubahan yang terbatas pada `backend/nginx.conf`, salin file itu dan buat ulang gateway. Untuk deploy Swagger, salin juga `compose.yaml`, `docs/swagger.html`, dan `docs/openapi.json`. Jalankan perintah berikut dari direktori proyek STB.
 
 ```sh
-cd /mnt/storage/intakely
-sudo docker compose config --quiet
-sudo docker compose up -d --no-build --no-deps --force-recreate gateway
-curl -fsS http://127.0.0.1/api/health
-curl -fsS http://127.0.0.1/api/openapi.json >/dev/null
+sudo docker compose --profile tunnel config --quiet &&
+  sudo docker compose --profile tunnel up -d --no-build --no-deps --force-recreate gateway &&
+  curl -fsS http://127.0.0.1/api/health &&
+  curl -fsS http://127.0.0.1/api/openapi.json >/dev/null
 ```
 
-Buka [Swagger UI](https://jensenhuang.stei.fun/api/docs). Di **Authorize**, isi `PartnerApiKey` untuk endpoint Mitra atau `PocketBaseToken` untuk endpoint aplikasi yang memerlukan sesi.
+Di **Authorize**, isi `PartnerApiKey` untuk endpoint mitra atau `PocketBaseToken` untuk endpoint aplikasi yang memerlukan sesi. [Swagger UI](https://jensenhuang.stei.fun/api/docs)
 
-### Memindahkan tunnel ke Compose
+### Cloudflare Tunnel
 
-Di STB, simpan token tunnel yang masih berlaku sebagai TUNNEL_TOKEN dalam .env (mode 600). Jalankan sudo docker compose --profile tunnel up -d --no-deps tunnel. Pastikan log tunnel menampilkan Registered tunnel connection sebelum menghentikan layanan cloudflared pada systemd. Setelah systemd dihentikan, uji /api/health dan login aaPanel lewat hostname publik. Jika keduanya berhasil, nonaktifkan autostart unit lama. Jika gagal, aktifkan kembali systemd dan hentikan container tunnel. Restart policy pada container berlaku setelah reboot. Gunakan --profile tunnel saat mengelola seluruh stack.
+Untuk instalasi baru atau migrasi dari systemd, pasang token yang masih berlaku sebagai `TUNNEL_TOKEN`. Jalankan `sudo docker compose --profile tunnel up -d --no-deps tunnel` dan pastikan log menampilkan `Registered tunnel connection`.
 
-## Akses lookup bahan untuk mitra
+Saat migrasi, hentikan layanan lama di systemd sesudah konektor Compose terhubung. Uji `/api/health` dan login aaPanel lewat hostname publik. Jika keduanya berhasil, nonaktifkan autostart unit lama. Jika gagal, aktifkan lagi unit systemd lalu hentikan container tunnel. Restart policy Compose berlaku setelah reboot. Gunakan `--profile tunnel` saat mengelola seluruh stack.
 
-Gunakan `GET /api/v1/ingredients?q=tempeh` dengan header `X-API-Key`. Set USDA_API_KEY di .env STB dan buat ulang PocketBase dan gateway. Dengan key terpasang, lookup mengembalikan hingga 15 pilihan dari USDA FoodData Central (Foundation, SR Legacy, Survey), dengan fdcId dan nutrisi per 100 g. Tanpa key, lookup mitra lama masih menyediakan fixture Tempeh berlabel sample. Kegagalan USDA saat mode live menghasilkan error.
 
-Diary memakai GET /api/intakely/foods?query=chicken%20breast dengan token pengguna PocketBase. Untuk membandingkan dua pilihan, mitra memanggil GET /api/v1/ingredients/compare?first=chicken%20breast&second=tempeh&criteria=proteinG:higher,caloriesKcal:lower dengan X-API-Key. Nama dicocokkan dengan maksimal 15 hasil USDA. Respons memuat nama dan ID yang terpilih. Jika tidak cocok, HTTP 404 menyebut input yang gagal. criteria opsional memilih hingga empat nutrien dengan arah higher/lower. outcome dapat berupa winner, tie, tradeoff, atau insufficient_data. Dua FDC ID tetap diterima. differencePer100g menghitung pilihan kedua dikurangi pertama, dengan null jika salah satu nilai hilang. Sumber data: U.S. Department of Agriculture, Agricultural Research Service, FoodData Central (https://fdc.nal.usda.gov/). Lihat [kontrak API](docs/openapi.json) untuk format lengkap.
+## Daftar endpoint API
 
-Di STB, buat satu kunci acak per tim. Simpan kunci mentah untuk dibagikan lewat kanal privat. Simpan hanya hash yang dihasilkan dalam `INTAKELY_PARTNER_KEY_HASHES` di `.env` pada direktori Compose.
+Gunakan origin `https://jensenhuang.stei.fun`. Endpoint sesi aplikasi menerima token PocketBase mentah di header `Authorization`. Endpoint mitra menerima key di `X-API-Key`.
+
+| Akses | Metode dan route | Fungsi |
+| --- | --- | --- |
+| Publik | `GET /api`, `GET /api/health` | Cek layanan |
+| Publik | `GET /api/docs`, `GET /api/openapi.json` | Swagger dan kontrak API |
+| Publik | `POST /api/collections/users/records`, `POST /api/collections/users/auth-with-password` | Daftar dan login |
+| Sesi | `POST /api/collections/users/auth-refresh` | Perbarui sesi |
+| Sesi | `GET / POST /api/intakely/onboarding`, `POST /api/intakely/onboarding/estimate` | Status, simpan onboarding, dan estimasi target |
+| Sesi | `GET /api/intakely/diary-targets` | Target Diary menurut hari atau bulan |
+| Sesi | `GET / POST /api/collections/diary_entries/records`, `GET / PATCH / DELETE /api/collections/diary_entries/records/{id}` | Baca, buat, edit, dan hapus entri makanan |
+| Sesi | `GET / POST /api/collections/water_entries/records`, `GET / PATCH / DELETE /api/collections/water_entries/records/{id}` | Kelola entri air |
+| Sesi | `POST /api/intakely/diary-log`, `GET /api/intakely/saved-foods` | Catat porsi dan buka My Foods |
+| Sesi | `GET /api/intakely/foods?query=chicken%20breast`, `GET /api/intakely/foods/search?q=tempeh` | Pencarian makanan USDA untuk aplikasi |
+| Sesi | `GET /api/intakely/profile`, `GET / PATCH /api/intakely/profile/weights` | Profil dan riwayat berat badan |
+| Sesi | `PATCH /api/intakely/profile/body`, `/api/intakely/profile/targets`, `/api/intakely/profile/account` | Ubah data tubuh, target, atau akun |
+| Sesi | `GET /api/intakely/reports` | Ringkasan asupan untuk periode terpilih |
+| Sesi | `POST /api/intakely/explore/activity-routes/estimate`, `POST /api/intakely/explore/activity-routes/terrain` | Estimasi rute dan informasi medan dari FullyFilled |
+| Sesi | `GET /api/intakely/explore/local-trails`, `POST /api/intakely/explore/local-trails/nearby` | Katalog trek dan tempat singgah Nusajalur |
+| Mitra | `GET /api/v1/ingredients`, `GET /api/v1/ingredients/compare` | Cari dan bandingkan nutrisi bahan |
+
+Untuk skema input, output, dan error, gunakan [OpenAPI](docs/openapi.json). Input endpoint Explore dijelaskan juga di [panduan backend](backend/README.md#activity-routes).
+
+## Contoh request dan respons
+
+### Health check
+
+```sh
+curl -fsS https://jensenhuang.stei.fun/api/health
+```
+
+```json
+{"message":"API is healthy.","code":200,"data":{}}
+```
+
+### Cari dan bandingkan bahan
+
+Di Bash, isi prompt dengan key Intakely yang diterbitkan untuk timmu.
+
+```bash
+read -r -s -p 'Partner key Intakely: ' partner_key
+printf '\n'
+
+curl -fsS -H "X-API-Key: $partner_key" \
+  'https://jensenhuang.stei.fun/api/v1/ingredients?q=tempeh'
+
+curl -fsS -G -H "X-API-Key: $partner_key" \
+  --data-urlencode 'first=chicken breast' \
+  --data-urlencode 'second=tempeh' \
+  --data-urlencode 'criteria=proteinG:higher,caloriesKcal:lower' \
+  'https://jensenhuang.stei.fun/api/v1/ingredients/compare'
+
+unset partner_key
+```
+
+Jika `USDA_API_KEY` terpasang, lookup mengembalikan hingga 15 pilihan dari USDA FoodData Central (Foundation, SR Legacy, dan Survey) dengan `fdcId` dan nutrisi per 100 g. Jika key USDA kosong, lookup mitra menyediakan data contoh Tempeh seperti berikut. Pencarian makanan di Diary menjawab `503` saat key USDA kosong. Kegagalan USDA saat mode live menghasilkan error.
+
+```json
+{
+  "source": "sample",
+  "items": [
+    {
+      "id": "tempeh",
+      "name": "Tempeh",
+      "per100g": {"caloriesKcal": 190, "proteinG": 19, "fatG": 10, "carbsG": 9}
+    }
+  ]
+}
+```
+
+Compare menerima dua nama atau dua FDC ID dan memakai USDA. Nama dicocokkan dengan maksimal 15 hasil pencarian. Respons mencantumkan nama dan ID yang dipilih, dan HTTP `404` menyebut input yang gagal dicocokkan. `criteria` opsional dan menerima hingga empat nutrien dengan arah `higher` atau `lower`. Jika kriteria dikirim, `outcome` dapat berupa `winner`, `tie`, `tradeoff`, atau `insufficient_data`. `differencePer100g` menghitung pilihan kedua dikurangi pertama, dengan `null` jika salah satu nilai hilang. [USDA FoodData Central](https://fdc.nal.usda.gov/)
+
+## Akses API untuk mitra
+
+Minta key ke tim JensenHuang melalui kanal privat. Kirim key dari backend aplikasi mitra lewat header `X-API-Key`. Gateway membatasi akses mitra hingga 2 request/detik per key dan 20 request/detik secara total, dengan toleransi lonjakan sesuai konfigurasi Nginx.
+
+Untuk menerbitkan akses, buat satu key acak per tim di STB.
 
 ```sh
 partner_key=$(openssl rand -hex 32)
 printf '%s' "$partner_key" | sha256sum | cut -d ' ' -f1
 ```
 
-Pisahkan hash tiap tim dengan koma. Tanpa hash yang dikonfigurasi, lookup menolak semua kunci. Untuk mencabut akses satu tim, hapus hash tim itu dan buat ulang kontainer dengan konfigurasi Compose yang baru.
+Simpan hanya hasil hash di `INTAKELY_PARTNER_KEY_HASHES` pada `.env`, dengan pemisah koma jika ada beberapa tim. Bagikan nilai asli `partner_key` ke penerima melalui kanal privat. Jika daftar hash kosong, lookup menolak semua key. Untuk mencabut akses, hapus hash tim yang bersangkutan. Setiap perubahan key atau konfigurasi USDA perlu diikuti pembuatan ulang PocketBase dan gateway dari direktori Compose.
 
-```sh
-curl -fsS -H "X-API-Key: $partner_key" \
-  'https://jensenhuang.stei.fun/api/v1/ingredients?q=tempeh'
-```
+## Panduan demo di Expo Go
+
+1. Pilih **Create account**, gunakan email dan kata sandi fiktif, lalu selesaikan onboarding. Akun yang sama bisa dipakai lagi saat login. Jika penilai membutuhkan akun siap pakai, bagikan kredensial melalui kanal pengumpulan yang privat.
+2. Di **Diary**, pilih satu waktu makan, cari makanan, atur porsi, lalu simpan.
+3. Buka **Profile** untuk mengatur target atau mencatat berat. Gunakan **Reports** untuk melihat ringkasannya.
+4. Di **Explore**, coba **Activity Routes** dengan dua titik atau **Local Trails** untuk katalog trek dan tempat singgah. Tombol **Use my location** meminta izin lokasi. Dari **Nearby Stops**, pilih **Estimate route** untuk membawa tujuan ke Activity Routes.
+
+Peta dapat diuji di Expo Go. Untuk APK Android standalone, set `GOOGLE_MAPS_ANDROID_API_KEY` di lingkungan build dan batasi akses key Maps SDK berdasarkan package serta sertifikat penandatangan Android. [Panduan peta untuk APK](https://docs.expo.dev/versions/v58.0.0/sdk/map-view/#deploy-app-with-google-maps)
 
 ## Verifikasi
+
+### Pemeriksaan proyek dan layanan
 
 ```sh
 npm run lint
@@ -90,10 +263,16 @@ curl -fsS https://jensenhuang.stei.fun/api
 curl -fsS https://jensenhuang.stei.fun/api/health
 ```
 
-Untuk pengujian integrasi pada deployment yang diizinkan, jalankan:
+### Smoke test Diary
+
+Untuk pengujian integrasi pada deployment yang diizinkan, jalankan perintah berikut.
 
 ```sh
 node backend/smoke-diary.mjs https://jensenhuang.stei.fun
 ```
 
-Smoke test membuat dua akun fiktif, memeriksa isolasi data serta alur onboarding, porsi makanan, dan air. Akun fiktif tetap ada, sedangkan entri makanan dan air yang dibuat untuk pengujian dihapus oleh skrip.
+Smoke test membuat dua akun fiktif, memeriksa isolasi data, serta alur onboarding, porsi makanan, dan air. Akun fiktif tetap ada. Skrip menghapus entri makanan dan air yang dibuat untuk pengujian.
+
+## Lisensi
+
+Lihat [LICENSE](LICENSE) untuk ketentuan lisensi MIT di repositori.
