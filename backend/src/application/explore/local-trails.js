@@ -26,11 +26,14 @@ function measuredTrails(query) {
     return { trails };
 }
 
+// The app offers 1, 3 and 5 km; larger radii only add load on Nusajalur.
+const maxRadiusM = 5000;
+
 function nearbyStops(input) {
     const { lat, lng, radiusM = 1000 } = input;
     if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180 ||
-        !Number.isFinite(radiusM) || radiusM <= 0) {
-        throw new BadRequestError("Provide valid search coordinates and a positive radius.");
+        !Number.isFinite(radiusM) || radiusM <= 0 || radiusM > maxRadiusM) {
+        throw new BadRequestError("Provide valid search coordinates and a radius from 1 to 5000 m.");
     }
     const stops = get("destinations-nearby", { lat, lon: lng, radius_m: radiusM }, "destinations").map(item => ({
         id: item.waypoint_id, name: item.name, trailTitle: item.trail_title, distanceM: item.distance_m,
