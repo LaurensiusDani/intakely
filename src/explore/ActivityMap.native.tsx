@@ -1,46 +1,76 @@
-import MapView, { Marker, Polyline } from "react-native-maps";
-import { StyleSheet, View } from "react-native";
-import type { ActivityMapProps, RoutePoint } from "./activityTypes";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Linking, Text, View } from "react-native";
+import WebView, { type WebViewMessageEvent } from "react-native-webview";
+import { activityMapHtml } from "./activityMapHtml";
+import type { ActivityMapProps } from "./activityTypes";
 
-const defaultPoint = { lat: -6.1754, lng: 106.8272 };
-const toMapCoordinate = ({ lat, lng }: RoutePoint) => ({ latitude: lat, longitude: lng });
+const mapDocument = { html: activityMapHtml };
 
 export function ActivityMap({ origin, destination, coordinates, selected, center, onSelect, preview = false }: ActivityMapProps) {
-  const line = coordinates?.map(([lng, lat]) => toMapCoordinate({ lat, lng })) ?? [];
-  const points = [...line];
-  if (origin) points.push(toMapCoordinate(origin));
-  if (destination) points.push(toMapCoordinate(destination));
-  if (!points.length) points.push(toMapCoordinate(selected ?? center ?? defaultPoint));
+  const webView = useRef<WebView<unknown>>(null);
+  const [documentReady, setDocumentReady] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const mapState = JSON.stringify({ origin, destination, coordinates, selected, center, preview, canSelect: !!onSelect });
 
-  let south = 90, north = -90, west = 180, east = -180;
-  for (const { latitude, longitude } of points) {
-    south = Math.min(south, latitude);
-    north = Math.max(north, latitude);
-    west = Math.min(west, longitude);
-    east = Math.max(east, longitude);
+  useEffect(() => {
+    if (documentReady) webView.current?.injectJavaScript("window.updateActivityMap(" + mapState + "); true;");
+  }, [documentReady, mapState]);
+
+  useEffect(() => {
+    if (status !== "loading") return;
+    const timeout = setTimeout(() => setStatus("error"), 20000);
+    return () => clearTimeout(timeout);
+  }, [status]);
+
+  function receiveMessage(event: WebViewMessageEvent) {
+    let message;
+    try {
+      message = JSON.parse(event.nativeEvent.data);
+    } catch {
+      return;
+    }
+    if (message?.type === "ready") setDocumentReady(true);
+    if (message?.type === "loaded") setStatus("ready");
+    if (message?.type === "error") setStatus("error");
+    if (message?.type === "pick") {
+      const { lat, lng } = message;
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+        onSelect?.({ lat, lng });
+      }
+    }
   }
 
   return (
     <View className={(preview ? "flex-1" : "h-64") + " overflow-hidden rounded-2xl bg-forest-soft"}>
-      <MapView
-        style={StyleSheet.absoluteFill}
-        initialRegion={{
-          latitude: (south + north) / 2, longitude: (west + east) / 2,
-          latitudeDelta: Math.max((north - south) * 1.45, 0.008),
-          longitudeDelta: Math.max((east - west) * 1.45, 0.008),
+      <WebView<unknown>
+        ref={webView}
+        source={mapDocument}
+        accessibilityLabel="Activity route map"
+        originWhitelist={["*"]}
+        onShouldStartLoadWithRequest={({ url }) => {
+          if (url === "about:blank") return true;
+          if (/^https:\/\/(?:openfreemap\.org|www\.openmaptiles\.org|www\.openstreetmap\.org)(?:\/|$)/.test(url)) {
+            void Linking.openURL(url).catch(() => {});
+          }
+          return false;
         }}
-        onPress={onSelect ? ({ nativeEvent: { coordinate } }) =>
-          onSelect({ lat: coordinate.latitude, lng: coordinate.longitude }) : undefined}
-        showsScale={!preview}
-        toolbarEnabled={false}
-        liteMode={preview}
-        loadingBackgroundColor="#E9EEDD"
-      >
-        {line.length > 1 && <Polyline coordinates={line} strokeColor="#087F57" strokeWidth={5} />}
-        {!preview && origin && <Marker coordinate={toMapCoordinate(origin)} title="Starting point" pinColor="#16834F" />}
-        {!preview && destination && <Marker coordinate={toMapCoordinate(destination)} title="Destination" />}
-        {selected && <Marker coordinate={toMapCoordinate(selected)} title="Selected location" pinColor="#16834F" />}
-      </MapView>
+        setSupportMultipleWindows={false}
+        mixedContentMode="never"
+        scrollEnabled={false}
+        onMessage={receiveMessage}
+        onError={() => setStatus("error")}
+        style={{ backgroundColor: "#E9EEDD" }}
+      />
+      {status !== "ready" && !preview && (
+        <View pointerEvents="none" accessibilityLiveRegion="polite"
+          className="absolute inset-0 items-center justify-center gap-2 bg-forest-soft px-4">
+          {status === "loading" ? <ActivityIndicator color="#176B50" /> : (
+            <Text className="text-center text-forest-deep">
+              {onSelect ? "Map unavailable. Enter coordinates below." : "Map unavailable. You can still use the route details below."}
+            </Text>
+          )}
+        </View>
+      )}
     </View>
   );
 }

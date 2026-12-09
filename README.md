@@ -32,14 +32,15 @@ Intakely adalah aplikasi Android untuk mencatat makanan, kalori, protein, dan ai
 | **Diary** | Catat makanan dan air, cari makanan USDA, simpan makanan pribadi di My Foods, dan lihat asupan terhadap target yang berlaku untuk tanggal terpilih. |
 | **Reports** | Lihat ringkasan asupan dan tren berat badan per periode. |
 | **Profile** | Kelola akun, data tubuh, riwayat berat badan, dan target bertanggal efektif. |
-| **Explore** | Gunakan Activity Routes dari FullyFilled untuk estimasi rute dan medan, serta Local Trails dari Nusajalur untuk menemukan trek dan tempat singgah. Tempat singgah dapat dipilih sebagai tujuan rute. |
+| **Explore** | Gunakan Activity Routes dari FullyFilled untuk estimasi rute dan medan. Nearby Stops menemukan tempat singgah Nusajalur di sekitar pengguna dan mengisi salah satunya sebagai tujuan di Activity Routes. |
 | **API mitra** | Cari bahan dan bandingkan nutrisi per 100 g memakai `X-API-Key`. |
 
 ## Arsitektur container dan infrastruktur STB
 
 ```mermaid
 flowchart LR
-    User["Android · Expo Go"] --> CF["Cloudflare · HTTPS"]
+    User["Intakely · Android"] --> CF["Cloudflare · HTTPS"]
+    User --> Maps["OpenFreeMap · data OpenStreetMap"]
     Partner["Aplikasi mitra"] --> CF
     CF --> Tunnel["cloudflared · Docker"]
     Tunnel --> Gateway["Nginx · 127.0.0.1:80"]
@@ -67,7 +68,7 @@ Intakely/
 ├── src/
 │   ├── app/                     # Layar dan navigasi Expo Router
 │   ├── diary/                   # Logika tampilan Diary
-│   ├── explore/                 # Activity Routes dan Local Trails
+│   ├── explore/                 # Activity Routes dan Nearby Stops
 │   └── services/ApiService.js   # Request mobile ke backend Intakely
 ├── backend/
 │   ├── pb_hooks/                # Route dan event handler PocketBase
@@ -114,7 +115,7 @@ Simpan nilai konfigurasi di `/mnt/storage/intakely/.env` dengan mode `600`. `.en
 | --- | --- |
 | `USDA_API_KEY` | Pencarian makanan dan API nutrisi mitra. Ambil key dari [api.data.gov](https://api.data.gov/signup/). |
 | `FULLYFILLED_API_KEY` | Estimasi rute dan medan di Activity Routes. |
-| `NUSAJALUR_API_KEY` | Katalog dan tempat singgah di Local Trails. |
+| `NUSAJALUR_API_KEY` | Metadata ilustrasi dan tempat singgah di Nearby Stops. |
 | `INTAKELY_PARTNER_KEY_HASHES` | Hash SHA-256 key yang diterbitkan Intakely untuk mitra, dipisahkan koma. |
 | `TUNNEL_TOKEN` | Konektor Cloudflare saat menggunakan service Compose `tunnel`. |
 
@@ -247,9 +248,11 @@ Simpan hanya hasil hash di `INTAKELY_PARTNER_KEY_HASHES` pada `.env`, dengan pem
 1. Pilih **Create account**, gunakan email dan kata sandi fiktif, lalu selesaikan onboarding. Akun yang sama bisa dipakai lagi saat login. Jika penilai membutuhkan akun siap pakai, bagikan kredensial melalui kanal pengumpulan yang privat.
 2. Di **Diary**, pilih satu waktu makan, cari makanan, atur porsi, lalu simpan.
 3. Buka **Profile** untuk mengatur target atau mencatat berat. Gunakan **Reports** untuk melihat ringkasannya.
-4. Di **Explore**, coba **Activity Routes** dengan dua titik atau **Local Trails** untuk katalog trek dan tempat singgah. Tombol **Use my location** meminta izin lokasi. Dari **Nearby Stops**, pilih **Estimate route** untuk membawa tujuan ke Activity Routes.
+4. Di **Explore → Nearby Stops**, tekan **Use my location** dan pilih radius 1, 3, atau 5 km. Jarak di daftar diukur dari posisi pengguna secara garis lurus. Pilih **Estimate route** untuk mengisi stop itu sebagai tujuan di Activity Routes.
 
-Peta dapat diuji di Expo Go. Untuk APK Android standalone, set `GOOGLE_MAPS_ANDROID_API_KEY` di lingkungan build dan batasi akses key Maps SDK berdasarkan package serta sertifikat penandatangan Android. [Panduan peta untuk APK](https://docs.expo.dev/versions/v58.0.0/sdk/map-view/#deploy-app-with-google-maps)
+Activity Routes menampilkan peta dengan **MapLibre GL JS** di WebView. **OpenFreeMap** menyediakan peta dasar dari data **OpenStreetMap**. Intakely menggambar pin dan garis rute dari koordinat yang dikembalikan FullyFilled. [OpenFreeMap](https://openfreemap.org/) · [MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/)
+
+Peta memakai layanan publik OpenFreeMap dan memerlukan koneksi internet. Expo Go dan APK Android dapat memakai peta ini tanpa API key atau akun billing Google Cloud. Setelah build APK, uji pemilihan titik, pin, dan tampilan garis rute di HP. [WebView di Expo](https://docs.expo.dev/versions/v58.0.0/sdk/webview/)
 
 ## Verifikasi
 

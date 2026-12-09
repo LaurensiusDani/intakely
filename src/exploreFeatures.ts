@@ -10,9 +10,9 @@ export const exploreFeatures = [
   },
   {
     id: "local-trails",
-    title: "Local Trails",
-    cardTitle: "Local\nTrails",
-    description: "Discover cultural trails and nearby local stops.",
+    title: "Nearby Stops",
+    cardTitle: "Nearby\nStops",
+    description: "Find local stops near you and plan a route to one.",
     background: "#FDF0D7",
     artwork: require("../Design/Explore_Asset/Explore_LocalTrails_Background.png"),
     cardAspectRatio: 3 / 2,
