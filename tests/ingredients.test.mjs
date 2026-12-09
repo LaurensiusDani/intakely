@@ -4,17 +4,33 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-const hook = readFileSync(new URL("../backend/pb_hooks/ingredients.pb.js", import.meta.url), "utf8");
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const first = "a".repeat(64);
 const second = "b".repeat(64);
+const tempeh = {
+  fdcId: 174272, description: "Tempeh", dataType: "SR Legacy",
+  foodNutrients: [
+    { nutrientId: 1008, unitName: "KCAL", value: 192 },
+    { nutrientId: 1003, unitName: "G", value: 20.3 },
+    { nutrientId: 1004, unitName: "G", value: 10.8 },
+    { nutrientId: 1005, unitName: "G", value: 7.64 },
+  ],
+};
 
 class Unauthorized extends Error {}
 class BadRequest extends Error {}
+class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
 
-function lookup(key, query, hashes = [sha256(first), sha256(second)]) {
+function lookup(key, query, { hashes = [sha256(first), sha256(second)], usdaKey = "usda-key", foods = [tempeh] } = {}) {
   let route;
+  const env = { INTAKELY_PARTNER_KEY_HASHES: hashes.join(","), USDA_API_KEY: usdaKey };
   const context = {
+    __hooks: "../backend/pb_hooks",
     routerAdd(method, path, handler) {
       assert.equal(method, "GET");
       assert.equal(path, "/api/v1/ingredients");
@@ -22,15 +38,26 @@ function lookup(key, query, hashes = [sha256(first), sha256(second)]) {
     },
     UnauthorizedError: Unauthorized,
     BadRequestError: BadRequest,
-    $os: { getenv: name => name === "INTAKELY_PARTNER_KEY_HASHES" ? hashes.join(",") : "" },
+    NotFoundError: Error,
+    ApiError,
+    $os: { getenv: name => env[name] ?? "" },
+    $http: {
+      send(options) {
+        assert.equal(options.url, "https://api.nal.usda.gov/fdc/v1/foods/search");
+        return { statusCode: 200, json: { foods } };
+      },
+    },
     $security: {
       sha256,
       equal: (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b)),
     },
   };
-  const partner = { exports: {} };
-  runInNewContext(readFileSync(new URL("../backend/src/infrastructure/auth/partner-key.js", import.meta.url), "utf8"), { ...context, module: partner });
-  runInNewContext(hook, { ...context, __hooks: ".", require: () => partner.exports });
+  function load(path) {
+    const module = { exports: {} };
+    runInNewContext(readFileSync(new URL(path, import.meta.url), "utf8"), { ...context, module, require: load });
+    return module.exports;
+  }
+  load("../backend/pb_hooks/ingredients.pb.js");
   return route({
     request: { header: new Headers({ "X-API-Key": key }), url: { query: () => new URLSearchParams({ q: query }) } },
     json(status, body) {
@@ -40,20 +67,28 @@ function lookup(key, query, hashes = [sha256(first), sha256(second)]) {
   });
 }
 
-test("the partner route returns labeled sample nutrition and an empty list for no matches", () => {
+test("the partner route returns USDA nutrition and an empty list for no matches", () => {
   assert.deepEqual(lookup(first, " TEMPEH "), {
-    source: "sample",
-    items: [{ id: "tempeh", name: "Tempeh", per100g: { caloriesKcal: 190, proteinG: 19, fatG: 10, carbsG: 9 } }],
+    source: "usda",
+    items: [{ id: "174272", fdcId: 174272, name: "Tempeh", per100g: { caloriesKcal: 192, proteinG: 20.3, fatG: 10.8, carbsG: 7.64 } }],
   });
-  assert.deepEqual(lookup(second, "broccoli"), { source: "sample", items: [] });
+  assert.deepEqual(lookup(second, "broccoli", { foods: [] }), { source: "usda", items: [] });
   assert.throws(() => lookup(first, ""), BadRequest);
   assert.throws(() => lookup(first, "x".repeat(101)), BadRequest);
+});
+
+test("without a USDA key the partner route answers 503 instead of sample data", () => {
+  assert.throws(() => lookup(first, "tempeh", { usdaKey: "" }), { status: 503 });
 });
 
 test("only configured partner keys are accepted, and one can be revoked independently", () => {
   assert.throws(() => lookup("", "tempeh"), Unauthorized);
   assert.throws(() => lookup("c".repeat(64), "tempeh"), Unauthorized);
-  assert.throws(() => lookup(first, "tempeh", []), Unauthorized);
-  assert.throws(() => lookup(first, "tempeh", [sha256(second)]), Unauthorized);
-  assert.equal(lookup(second, "tempeh", [sha256(second)]).items.length, 1);
+  assert.throws(() => lookup(first, "tempeh", { hashes: [] }), Unauthorized);
+  assert.throws(() => lookup(first, "tempeh", { hashes: [sha256(second)] }), Unauthorized);
+  assert.equal(lookup(second, "tempeh", { hashes: [sha256(second)] }).items.length, 1);
+});
+
+test("partner key hashes match regardless of letter case in the environment", () => {
+  assert.equal(lookup(first, "tempeh", { hashes: [" " + sha256(first).toUpperCase() + " "] }).items.length, 1);
 });
