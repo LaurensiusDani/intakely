@@ -3124,6 +3124,13 @@
                           }
                         }
                       }
+                    },
+                    "stale": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ],
+                      "description": "Hanya ada jika data berasal dari salinan terakhir karena Nusajalur sedang gagal."
                     }
                   }
                 }
@@ -3142,7 +3149,8 @@
           "503": {
             "description": "Nusajalur tidak tersedia, key belum dikonfigurasi, atau respons tidak valid."
           }
-        }
+        },
+        "description": "Katalog tanpa filter disimpan di memori selama 10 menit. Jika Nusajalur gagal, salinan terakhir hingga 24 jam dikembalikan dengan `stale: true`. Permintaan dengan filter kalori selalu diteruskan ke Nusajalur."
       }
     },
     "/api/intakely/explore/local-trails/nearby": {
