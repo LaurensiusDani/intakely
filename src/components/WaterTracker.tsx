@@ -111,7 +111,7 @@ export function WaterTracker({ day, token, owner, targetMl }: { day: string; tok
           <View className="flex-row gap-2">
             {[100, 250, 500].map((amountMl) => (
               <Pressable key={amountMl} accessibilityRole="button" disabled={busy} onPress={() => { void save(amountMl); }}
-                className="min-h-11 flex-1 items-center justify-center rounded-full bg-forest-soft px-1 disabled:opacity-50">
+                className="min-h-12 flex-1 items-center justify-center rounded-full bg-forest-soft px-1 disabled:opacity-50">
                 <Text className="text-center font-semibold text-forest">+{amountMl} ml</Text>
               </Pressable>
             ))}

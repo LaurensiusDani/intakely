@@ -38,6 +38,7 @@ function portion(item: CartItem) {
   return { quantity, calories, valid: validPortionQuantity(quantity) && Number.isFinite(calories) && calories <= 100000 };
 }
 
+const emptySaved = "Foods you add manually with \"Save to My Foods\" appear here.";
 const field = "rounded-xl border border-forest/30 bg-white p-3 text-base text-forest-deep";
 
 export default function AddFood() {
@@ -83,7 +84,7 @@ export default function AddFood() {
       .then(items => {
         if (!active) return;
         setSavedFoods(items);
-        setSavedStatus(items.length ? "" : "Save a manual food in Diary to find it here.");
+        setSavedStatus(items.length ? "" : emptySaved);
       })
       .catch((error) => {
         if (active) setSavedStatus(error instanceof Error ? error.message : "Could not load saved foods.");
@@ -166,7 +167,14 @@ export default function AddFood() {
             </Pressable>
             <Text accessibilityRole="header" className="text-2xl font-bold text-[#102127]">Add Food</Text>
           </View>
-          <Text className="text-sm text-forest-deep">{mealLabels[meal]} · {dayLabel(day)}</Text>
+          <View className="flex-row items-center justify-between gap-2">
+            <Text className="flex-shrink text-sm text-forest-deep">{mealLabels[meal]} · {dayLabel(day)}</Text>
+            <Pressable accessibilityRole="button" accessibilityHint="Enter a food that is not in the search results"
+              disabled={saving} className="min-h-12 justify-center"
+              onPress={() => router.push({ pathname: "/manual-food", params: { meal, day } })}>
+              <Text className="font-semibold text-forest">Add it manually</Text>
+            </Pressable>
+          </View>
           <View className="min-h-12 flex-row items-center gap-2 rounded-xl border border-forest/25 px-3">
             <SymbolView name={{ android: "search", ios: "magnifyingglass", web: "search" }} size={22} tintColor="#102127" />
             <TextInput className="min-w-0 flex-1 py-2 text-base text-[#102127]" accessibilityLabel="Search foods"
@@ -241,7 +249,7 @@ export default function AddFood() {
           {(panel === "saved" ? savedStatus : status) ? (
             <Text accessibilityLiveRegion="polite" className="py-3 text-forest-deep">{panel === "saved" ? savedStatus : status}</Text>
           ) : null}
-          {panel === "saved" && savedStatus && savedStatus !== "Loading saved foods…" && savedStatus !== "Save a manual food in Diary to find it here." && (
+          {panel === "saved" && savedStatus && savedStatus !== "Loading saved foods…" && savedStatus !== emptySaved && (
             <Pressable accessibilityRole="button" onPress={() => {
               setSavedStatus("Loading saved foods…");
               setSavedRetry(count => count + 1);

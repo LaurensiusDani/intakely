@@ -125,14 +125,14 @@ export default function AccountScreen() {
             </Pressable>
           ) : (
             <View className="items-center gap-1">
-              <View className="h-[108px] w-[112px] overflow-hidden rounded-[28px] bg-[#006A3C]">
+              <View className="h-[108px] w-[112px] overflow-hidden rounded-[28px] bg-forest">
                 <Image
                   source={logo}
                   accessible={false}
                   style={{ position: "absolute", width: 210, height: 210, left: -49, top: -29 }}
                 />
               </View>
-              <Text className="text-[49px] font-extrabold tracking-tight text-[#006A3C]">Intakely</Text>
+              <Text className="text-[49px] font-extrabold tracking-tight text-forest">Intakely</Text>
             </View>
           )}
 
@@ -179,14 +179,14 @@ export default function AccountScreen() {
               }
             />
           </View>
-          {error ? <Text accessibilityRole="alert" className="mt-3 text-red-700">{error}</Text> : null}
+          {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="mt-3 text-red-700">{error}</Text> : null}
           <Pressable
             accessibilityRole="button"
             disabled={saving}
             onPress={submit}
             className={registering
-              ? "mt-11 min-h-[57px] items-center justify-center rounded-2xl bg-[#006A3C] px-4 py-3 disabled:opacity-65"
-              : "mt-8 min-h-[57px] items-center justify-center rounded-2xl bg-[#006A3C] px-4 py-3 disabled:opacity-65"}
+              ? "mt-11 min-h-[57px] items-center justify-center rounded-2xl bg-forest px-4 py-3 disabled:opacity-65"
+              : "mt-8 min-h-[57px] items-center justify-center rounded-2xl bg-forest px-4 py-3 disabled:opacity-65"}
           >
             <Text className="text-center text-[22px] font-bold text-white">
               {saving ? "Please wait…" : registering ? "Create Account" : "Sign In"}
@@ -198,10 +198,10 @@ export default function AccountScreen() {
           <Pressable
             accessibilityRole="button"
             disabled={saving}
-            className={registering ? "min-h-11 items-center justify-center" : "mt-2 min-h-12 items-center justify-center"}
+            className={registering ? "min-h-12 items-center justify-center" : "mt-2 min-h-12 items-center justify-center"}
             onPress={() => changeMode(!registering)}
           >
-            <Text className="text-center text-xl font-bold text-[#006A3C]">
+            <Text className="text-center text-xl font-bold text-forest">
               {registering ? "Sign In" : "Create account"}
             </Text>
           </Pressable>

@@ -216,7 +216,7 @@ export default function OnboardingScreen() {
               </Pressable>
               <View className="mr-12 flex-1 flex-row justify-center gap-2" accessibilityLabel={manual ? "Daily targets" : `Step ${progress} of 3`}>
                 {(manual ? [3] : [1, 2, 3]).map((index) => (
-                  <View key={index} className={"h-2 w-10 rounded-full " + (index <= progress ? "bg-[#006A3C]" : "bg-[#CAE2C7]")} />
+                  <View key={index} className={"h-2 w-10 rounded-full " + (index <= progress ? "bg-forest" : "bg-[#CAE2C7]")} />
                 ))}
               </View>
             </View>
@@ -346,7 +346,7 @@ export default function OnboardingScreen() {
           {step !== "method" && (
             <View className="flex-1 justify-end pt-8">
               <Pressable accessibilityRole="button" disabled={busy} onPress={next}
-                className="min-h-14 items-center justify-center rounded-2xl bg-[#006A3C] px-4 py-3 disabled:opacity-65">
+                className="min-h-14 items-center justify-center rounded-2xl bg-forest px-4 py-3 disabled:opacity-65">
                 <Text className="text-lg font-bold text-white">{busy ? "Please wait…" : step === "targets" ? "Finish Setup" : "Next"}</Text>
               </Pressable>
             </View>

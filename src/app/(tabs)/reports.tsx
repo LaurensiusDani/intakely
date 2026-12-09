@@ -92,7 +92,7 @@ function IntakeReport({ report }: { report: Report }) {
               (target === undefined ? "" : ", target " + number(target))}
             onPress={() => setSelectedDay(day.day)} className="flex-1 items-center gap-1">
             <View className="h-[96px] w-full items-center justify-end border-b border-forest/25">
-              {kcal !== undefined && <View className={active ? "w-1/2 rounded-t bg-forest" : "w-1/2 rounded-t bg-[#63AF90]"}
+              {kcal !== undefined && <View className={active ? "w-1/2 rounded-t bg-forest" : "w-1/2 rounded-t bg-forest-tint"}
                 style={{ height: Math.max(2, kcal / peak * 96) }} />}
               {target !== undefined && <View className="absolute left-0 right-0 h-[2px] bg-[#A36D18]"
                 style={{ bottom: Math.min(95, target / peak * 96) }} />}
