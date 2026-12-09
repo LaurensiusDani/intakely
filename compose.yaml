@@ -11,6 +11,7 @@ services:
       FULLYFILLED_API_KEY: "${FULLYFILLED_API_KEY:-}"
       NUSAJALUR_API_KEY: "${NUSAJALUR_API_KEY:-}"
       USDA_API_KEY: "${USDA_API_KEY:-}"
+      USDA_PARTNER_HOURLY_LIMIT: "${USDA_PARTNER_HOURLY_LIMIT:-}"
       INTAKELY_PARTNER_KEY_HASHES: "${INTAKELY_PARTNER_KEY_HASHES:-}"
     volumes:
       - pocketbase_data:/pb/pb_data
