@@ -8,6 +8,7 @@ import { exploreFeatures } from "../exploreFeatures";
 import { getActivityEstimate, getActivityTerrain, getProfile } from "../services/ApiService";
 import { useSession } from "../session";
 import { ActivityMap } from "./ActivityMap";
+import { describeExploreFailure, type ExploreFailure } from "./exploreFailure";
 import { readCurrentLocation } from "./location";
 import { ExploreIcon, type ExploreIconName } from "./ExploreIcon";
 import { RouteResult } from "./RouteResult";
@@ -15,7 +16,9 @@ import type { RouteEstimate, RouteInput, RoutePoint, RouteTerrain } from "./acti
 
 type PointField = "Starting point" | "Destination";
 type Result =
-  | { status: "loading" | "no-route" | "busy" | "error" }
+  | { status: "loading" }
+  | { status: "no-route" }
+  | { status: "error"; failure: ExploreFailure }
   | { status: "ready"; estimate: RouteEstimate; terrain: RouteTerrain | "loading" | "error" };
 
 const artwork = exploreFeatures[0];
@@ -156,7 +159,12 @@ export function ActivityRoutes({ backToExplore, initialDestination, initialDesti
     } catch (error) {
       if (version === requestVersion.current) {
         const status = error instanceof Error && "status" in error ? error.status : undefined;
-        setResult({ status: status === 422 ? "no-route" : status === 429 ? "busy" : "error" });
+        setResult(status === 422 ? { status: "no-route" } : {
+          status: "error",
+          failure: describeExploreFailure(error, {
+            title: "Estimation unavailable", text: "The route service is temporarily unavailable. Try again later.",
+          }),
+        });
       }
       return;
     }
@@ -256,16 +264,15 @@ export function ActivityRoutes({ backToExplore, initialDestination, initialDesti
           {result.status === "no-route" && <ActivityMap origin={submitted.origin} destination={submitted.destination} />}
           <View accessibilityLiveRegion="polite" className="gap-2 rounded-2xl bg-[#FFF0D8] p-5">
             <View className="flex-row items-center gap-2">
-              <ExploreIcon name={result.status === "no-route" ? "info" : result.status === "busy" ? "warning" : "wifi_off"} size={24} />
+              <ExploreIcon name={result.status === "no-route" ? "info" : "warning"} size={24} />
               <Text className="flex-1 text-xl font-bold text-forest-deep">
-                {result.status === "no-route" ? "No route found" : result.status === "busy" ? "Route service busy" : "Estimation unavailable"}
+                {result.status === "no-route" ? "No route found" : result.failure.title}
               </Text>
             </View>
             <Text className="text-forest-deep">
               {result.status === "no-route"
                 ? "Try different locations. Walking routes must be between 200 m and 15 km."
-                : result.status === "busy" ? "Too many requests. Wait a moment and try again."
-                  : "The route service couldn’t complete your request. Try again in a moment."}
+                : result.failure.text}
             </Text>
           </View>
           {result.status === "no-route" ? <Action label="Try another destination" onPress={goBack} secondary /> :

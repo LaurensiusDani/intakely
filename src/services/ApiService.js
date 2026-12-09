@@ -17,9 +17,9 @@ export function setUnauthorizedHandler(handler) {
 
 /**
  * @param {string} path
- * @param {{ method?: string, body?: object, token?: string, timeoutMs?: number }} options
+ * @param {{ method?: string, body?: object, token?: string, timeoutMs?: number, validateResponse?: (data: any) => boolean }} options
  */
-async function request(path, { method = "GET", body, token, timeoutMs = 10000 } = {}) {
+async function request(path, { method = "GET", body, token, timeoutMs = 10000, validateResponse } = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -42,7 +42,10 @@ async function request(path, { method = "GET", body, token, timeoutMs = 10000 } 
       throw Object.assign(new Error("Too many requests. Wait a moment and try again."), { status: 429 });
     }
 
-    const data = await response.json().catch(() => null);
+    const data = await response.json().catch(error => {
+      if (validateResponse && response.ok && error instanceof TypeError) throw error;
+      return null;
+    });
     if (!response.ok) {
       const fieldError = Object.values(data?.data ?? {}).find(
         (field) => field?.message,
@@ -50,10 +53,16 @@ async function request(path, { method = "GET", body, token, timeoutMs = 10000 } 
       throw Object.assign(new Error(fieldError?.message ?? data?.message ?? "The service is unavailable. Try again."),
         { status: response.status });
     }
+    if (validateResponse && !validateResponse(data)) {
+      throw new Error("The service sent an incomplete response. Try again.");
+    }
     return data;
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error("The request timed out. Try again.");
+      throw Object.assign(new Error("The request timed out. Try again."), { kind: "timeout" });
+    }
+    if (validateResponse && error instanceof TypeError) {
+      throw Object.assign(new Error("The connection was interrupted."), { kind: "connection" });
     }
     throw error;
   } finally {
@@ -233,14 +242,20 @@ export async function getDiaryMonthTargets(token, month) {
  * @returns {Promise<import("../explore/activityTypes").RouteEstimate>}
  */
 export function getActivityEstimate(token, body) {
-  return request("/api/intakely/explore/activity-routes/estimate", { method: "POST", token, body, timeoutMs: 17000 });
+  return request("/api/intakely/explore/activity-routes/estimate", {
+    method: "POST", token, body, timeoutMs: 17000,
+    validateResponse: data => Array.isArray(data?.activities) && Array.isArray(data?.route?.geometry?.coordinates),
+  });
 }
 
 /** @param {string} token @param {import("../explore/activityTypes").RoutePoints} body
  * @returns {Promise<{terrain: import("../explore/activityTypes").RouteTerrain}>}
  */
 export function getActivityTerrain(token, body) {
-  return request("/api/intakely/explore/activity-routes/terrain", { method: "POST", token, body, timeoutMs: 17000 });
+  return request("/api/intakely/explore/activity-routes/terrain", {
+    method: "POST", token, body, timeoutMs: 17000,
+    validateResponse: data => ["flat", "moderate", "hilly"].includes(data?.terrain?.level),
+  });
 }
 
 /** @param {string} token @param {import("../explore/trailTypes").TrailFilters} filters
@@ -251,12 +266,16 @@ export function getLocalTrails(token, { minKcal, maxKcal }) {
   if (minKcal !== undefined) params.set("min_kcal", String(minKcal));
   if (maxKcal !== undefined) params.set("max_kcal", String(maxKcal));
   const query = params.toString();
-  return request("/api/intakely/explore/local-trails" + (query ? "?" + query : ""), { token });
+  return request("/api/intakely/explore/local-trails" + (query ? "?" + query : ""), {
+    token, validateResponse: data => Array.isArray(data?.trails),
+  });
 }
 
 /** @param {string} token @param {import("../explore/activityTypes").RoutePoint & {radiusM: number}} body
  * @returns {Promise<{stops: import("../explore/trailTypes").NearbyStop[]}>}
  */
 export function getNearbyStops(token, body) {
-  return request("/api/intakely/explore/local-trails/nearby", { method: "POST", token, body });
+  return request("/api/intakely/explore/local-trails/nearby", {
+    method: "POST", token, body, validateResponse: data => Array.isArray(data?.stops),
+  });
 }
