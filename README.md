@@ -79,7 +79,8 @@ Intakely/
 │   │   └── infrastructure/      # Adapter API eksternal dan repository
 │   ├── nginx.conf
 │   ├── build-stb.sh
-│   └── smoke-diary.mjs
+│   ├── smoke-diary.mjs
+│   └── smoke-explore.mjs
 ├── docs/                        # OpenAPI dan Swagger UI
 ├── Design/                      # Desain layar dan aset
 ├── tests/
@@ -275,6 +276,18 @@ node backend/smoke-diary.mjs https://jensenhuang.stei.fun
 ```
 
 Smoke test membuat dua akun fiktif, memeriksa isolasi data, serta alur onboarding, porsi makanan, dan air. Akun fiktif tetap ada. Skrip menghapus entri makanan dan air yang dibuat untuk pengujian.
+
+### Smoke test Explore
+
+Smoke test ini memeriksa integrasi dengan API kelompok lain dari URL publik: Nusajalur untuk katalog trek dan tempat singgah, serta FullyFilled untuk estimasi rute dan medan.
+
+```sh
+node backend/smoke-explore.mjs https://jensenhuang.stei.fun | tee smoke-explore.log
+```
+
+Skrip memastikan request tanpa sesi ditolak (401), method yang salah ditolak gateway (403), dan input tidak valid ditolak sebelum memanggil API mitra (400). Setelah itu skrip mencari tempat singgah dalam radius 5 km dari ITB Bandung, lalu meminta estimasi rute dan medan ke salah satu tempat singgah, atau ke titik contoh FullyFilled sekitar 2,3 km dari ITB jika tidak ada. Ubah titik dengan `SMOKE_ORIGIN` dan `SMOKE_DESTINATION` dalam format `LAT,LNG`. Setiap request dicatat dengan waktu, status, dan durasi sebagai bukti pemanggilan. Jika layanan mitra tidak tersedia, skrip berhenti dengan pesan yang menyebut layanan tersebut.
+
+Isi `INTAKELY_EMAIL` dan `INTAKELY_PASSWORD` untuk memakai akun uji yang sudah ada. Tanpa variabel tersebut, skrip membuat satu akun fiktif yang tetap ada setelah pengujian.
 
 ## Lisensi
 
