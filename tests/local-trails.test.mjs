@@ -70,6 +70,7 @@ test("invalid searches stop before contacting Nusajalur and provider failures ha
   const fail = () => assert.fail("Unexpected upstream call");
   assert.throws(() => backend(fail)("GET local-trails", { min_kcal: "500", max_kcal: "100" }), /Minimum/);
   assert.throws(() => backend(fail)("POST local-trails/nearby", { lat: 0, lng: 181 }), /coordinates/);
+  assert.throws(() => backend(fail)("POST local-trails/nearby", { lat: -6.9, lng: 107.6, radiusM: 5001 }), /radius/);
   assert.throws(() => backend(fail, "")("GET local-trails"), { status: 503 });
   assert.throws(() => backend(() => ({ statusCode: 429 }))("GET local-trails"), { status: 429 });
   assert.throws(() => backend(() => ({ statusCode: 401 }))("GET local-trails"), { status: 503 });
