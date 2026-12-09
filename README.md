@@ -8,7 +8,7 @@ Intakely adalah aplikasi Android untuk mencatat makanan, kalori, protein, dan ai
 | --- | --- |
 | Microservice | [URL API](https://jensenhuang.stei.fun/api) · [Health check publik](https://jensenhuang.stei.fun/api/health) |
 | Dokumentasi API | [Swagger UI](https://jensenhuang.stei.fun/api/docs) · [OpenAPI 3.1 publik](https://jensenhuang.stei.fun/api/openapi.json) · [OpenAPI di repo](docs/openapi.json) |
-| Dokumen proyek | [Dokumentasi backend Tugas 2 (PDF)](README.pdf) · [Catatan backend](backend/README.md) |
+| Dokumen proyek | [Dokumentasi backend Tugas 2 (PDF)](README.pdf) · [Catatan backend](backend/README.md) · [Laporan testing](docs/laporan-testing.md) |
 
 ## Daftar isi
 
@@ -248,6 +248,31 @@ printf '%s' "$partner_key" | sha256sum | cut -d ' ' -f1
 
 Simpan hanya hasil hash di `INTAKELY_PARTNER_KEY_HASHES` pada `.env`, dengan pemisah koma jika ada beberapa tim. Bagikan nilai asli `partner_key` ke penerima melalui kanal privat. Jika daftar hash kosong, lookup menolak semua key. Untuk mencabut akses, hapus hash tim yang bersangkutan. Setiap perubahan key atau konfigurasi USDA perlu diikuti pembuatan ulang PocketBase dan gateway dari direktori Compose.
 
+## Kesepakatan integrasi dengan kelompok lain
+
+Intakely memakai API dua kelompok lain. Backend memanggil keduanya dari server dengan `X-API-Key` dari `.env`, jadi key tidak ada di aplikasi.
+
+| | FullyFilled | Nusajalur |
+| --- | --- | --- |
+| Base URL | `https://inggrisbng2.stei.site/api/walk-plans/` | `https://matchabaobei.stei.fun/api/v1/public/` |
+| Endpoint | `POST estimate`, `POST terrain` | `GET measured-trails`, `GET destinations-nearby` |
+| Data dikirim | `origin`, `destination` (`{lat, lng}`), `weightKg` (hanya `estimate`) | `min_kcal`, `max_kcal`; atau `lat`, `lon`, `radius_m` |
+| Data dipakai | Jarak, durasi, pace, kalori walk/jog/run, garis rute GeoJSON, level medan | Katalog trek terukur dan tempat singgah terdekat |
+| Fitur di aplikasi | Explore → Activity Routes | Explore → Nearby Stops |
+| Timeout | 14 detik | 8 detik |
+| Batas pemanggilan | TODO: isi sesuai kesepakatan dengan FullyFilled | TODO: isi sesuai kesepakatan dengan Nusajalur |
+| Kontak | TODO | TODO |
+
+Jika layanan mitra mati, aplikasi tetap berjalan. Backend menjawab `503` dengan pesan yang jelas, `429` diteruskan sebagai "Service busy", dan katalog Nusajalur tanpa filter disajikan dari cache hingga 24 jam dengan tanda `stale: true`. Bukti pemanggilan dicatat oleh `backend/smoke-explore.mjs`.
+
+## Akun demo
+
+| Email | Kata sandi |
+| --- | --- |
+| TODO | TODO |
+
+Akun ini memakai data fiktif dan sudah menyelesaikan onboarding.
+
 ## Panduan demo di Expo Go
 
 1. Pilih **Create account**, gunakan email dan kata sandi fiktif, lalu selesaikan onboarding. Akun yang sama bisa dipakai lagi saat login. Jika penilai membutuhkan akun siap pakai, bagikan kredensial melalui kanal pengumpulan yang privat.
@@ -263,7 +288,7 @@ Peta memakai layanan publik OpenFreeMap dan memerlukan koneksi internet. Expo Go
 
 ### Pemeriksaan proyek dan layanan
 
-GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) menjalankan test, typecheck, lint, parsing OpenAPI, serta validasi `compose.yaml` dan `nginx.conf` pada setiap pull request dan push ke `main`. Perintah yang sama dapat dijalankan secara lokal.
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) menjalankan unit test Jest, typecheck, lint, parsing OpenAPI, serta validasi `compose.yaml` dan `nginx.conf` pada setiap pull request dan push ke `main`. Perintah yang sama dapat dijalankan secara lokal.
 
 ```sh
 npm run lint
