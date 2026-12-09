@@ -145,7 +145,7 @@
             "description": "X-API-Key hilang atau tidak valid."
           },
           "429": {
-            "description": "Batas request terlampaui."
+            "description": "Batas request gateway terlampaui, atau jatah USDA per jam untuk mitra (USDA_PARTNER_HOURLY_LIMIT, bawaan 500) sudah habis."
           },
           "503": {
             "description": "USDA key not configured or USDA unavailable."
@@ -237,7 +237,7 @@
             "description": "Selected food unavailable."
           },
           "429": {
-            "description": "Gateway rate limit."
+            "description": "Batas request gateway terlampaui, atau jatah USDA per jam untuk mitra (USDA_PARTNER_HOURLY_LIMIT, bawaan 500) sudah habis."
           },
           "502": {
             "description": "Invalid upstream response."

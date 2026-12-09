@@ -115,6 +115,7 @@ Simpan nilai konfigurasi di `/mnt/storage/intakely/.env` dengan mode `600`. `.en
 | Variabel | Kegunaan |
 | --- | --- |
 | `USDA_API_KEY` | Pencarian makanan dan API nutrisi mitra. Ambil key dari [api.data.gov](https://api.data.gov/signup/). |
+| `USDA_PARTNER_HOURLY_LIMIT` | Opsional. Jatah panggilan USDA per jam untuk semua mitra, bawaan `500`. Isi `0` untuk menutup lookup mitra. |
 | `FULLYFILLED_API_KEY` | Estimasi rute dan medan di Activity Routes. |
 | `NUSAJALUR_API_KEY` | Metadata ilustrasi dan tempat singgah di Nearby Stops. |
 | `INTAKELY_PARTNER_KEY_HASHES` | Hash SHA-256 key yang diterbitkan Intakely untuk mitra, dipisahkan koma. |
@@ -235,6 +236,8 @@ Compare menerima dua nama atau dua FDC ID dan memakai USDA. Nama dicocokkan deng
 ## Akses API untuk mitra
 
 Minta key ke tim JensenHuang melalui kanal privat. Kirim key dari backend aplikasi mitra lewat header `X-API-Key`. Gateway membatasi akses mitra hingga 10 request/detik per key dan 20 request/detik secara total, dengan toleransi lonjakan sesuai konfigurasi Nginx.
+
+Mitra dan pencarian makanan di aplikasi memakai key USDA yang sama, yang secara bawaan dibatasi sekitar 1.000 request per jam. Supaya trafik mitra tidak menghabiskan kuota aplikasi, semua mitra berbagi jatah 500 panggilan USDA per jam (`USDA_PARTNER_HOURLY_LIMIT`). Lookup memakai satu panggilan, compare dengan dua nama memakai dua, dan compare dengan dua FDC ID memakai satu. Input yang ditolak dengan `400` tidak mengurangi jatah. Jika jatah habis, endpoint mitra menjawab `429` dengan sisa menit sampai jam berikutnya, sementara pencarian di aplikasi tetap berjalan. Hitungan disimpan di memori PocketBase dan mulai dari nol setelah restart.
 
 Untuk menerbitkan akses, buat satu key acak per tim di STB.
 
