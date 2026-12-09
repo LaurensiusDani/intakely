@@ -26,9 +26,10 @@ class ApiError extends Error {
   }
 }
 
-function lookup(key, query, { hashes = [sha256(first), sha256(second)], usdaKey = "usda-key", foods = [tempeh] } = {}) {
+function lookup(key, query, { hashes = [sha256(first), sha256(second)], usdaKey = "usda-key", foods = [tempeh], partnerLimit = "" } = {}) {
   let route;
-  const env = { INTAKELY_PARTNER_KEY_HASHES: hashes.join(","), USDA_API_KEY: usdaKey };
+  const env = { INTAKELY_PARTNER_KEY_HASHES: hashes.join(","), USDA_API_KEY: usdaKey, USDA_PARTNER_HOURLY_LIMIT: partnerLimit };
+  const store = new Map();
   const context = {
     __hooks: "../backend/pb_hooks",
     routerAdd(method, path, handler) {
@@ -40,6 +41,7 @@ function lookup(key, query, { hashes = [sha256(first), sha256(second)], usdaKey 
     BadRequestError: BadRequest,
     NotFoundError: Error,
     ApiError,
+    $app: { store: () => ({ get: name => store.get(name), set: (name, value) => store.set(name, value) }) },
     $os: { getenv: name => env[name] ?? "" },
     $http: {
       send(options) {
@@ -91,4 +93,8 @@ test("only configured partner keys are accepted, and one can be revoked independ
 
 test("partner key hashes match regardless of letter case in the environment", () => {
   assert.equal(lookup(first, "tempeh", { hashes: [" " + sha256(first).toUpperCase() + " "] }).items.length, 1);
+});
+
+test("the partner lookup counts against the partners' USDA share", () => {
+  assert.throws(() => lookup(first, "tempeh", { partnerLimit: "0" }), { status: 429 });
 });

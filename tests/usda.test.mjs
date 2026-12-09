@@ -3,9 +3,18 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-function catalog(send) {
-    const context = { $os: { getenv: () => "test" }, $http: { send },
-        ApiError: Error, BadRequestError: Error, NotFoundError: Error };
+class ApiError extends Error {
+    constructor(status, message) {
+        super(message);
+        this.status = status;
+    }
+}
+
+function catalog(send, quota = { store: new Map(), now: 0, limit: "" }) {
+    const context = { $os: { getenv: name => name === "USDA_PARTNER_HOURLY_LIMIT" ? quota.limit : "test" }, $http: { send },
+        ApiError, BadRequestError: Error, NotFoundError: Error,
+        Date: { now: () => quota.now },
+        $app: { store: () => ({ get: key => quota.store.get(key), set: (key, value) => quota.store.set(key, value) }) } };
     function load(path) {
         const module = { exports: {} };
         const source = readFileSync(new URL(path, import.meta.url), "utf8");
@@ -57,4 +66,34 @@ test("compare resolves cleaned names, prioritizes exact names and honors nutrien
     assert.equal(compare().differencePer100g.proteinG, -6);
     assert.throws(() => service.compare("tempeh","xyz"), /second: xyz/);
     assert.throws(() => compare("proteinG:higher,proteinG:lower"));
+});
+
+test("partner calls draw on an hourly USDA share that the app's own search does not touch", () => {
+    const quota = { store: new Map(), now: 0, limit: "2" };
+    let calls = 0;
+    const service = catalog(req => {
+        calls++;
+        const { query } = JSON.parse(req.body);
+        return { statusCode: 200, json: { foods: [{ fdcId: query.length, description: query, foodNutrients: [] }] } };
+    }, quota);
+    const partner = { partner: true };
+
+    service.search("tempeh");
+    service.search("tempeh");
+    assert.equal(calls, 2);
+    assert.throws(() => service.search("", partner), /1 to 100/);
+    service.compare("tofu", "tempeh", undefined, partner);
+    assert.equal(calls, 4, "a name comparison makes two USDA searches");
+    assert.throws(() => service.search("tempeh", partner), error => {
+        assert.equal(error.status, 429);
+        assert.match(error.message, /Try again in 60 min/);
+        return true;
+    });
+    assert.equal(calls, 4, "a refused partner request never reaches USDA");
+    assert.equal(service.search("tempeh").items.length, 1, "the app keeps searching");
+
+    quota.now = 60 * 60 * 1000;
+    assert.equal(service.search("tempeh", partner).items.length, 1, "the share resets each hour");
+    quota.limit = "0";
+    assert.throws(() => service.search("tempeh", partner), { status: 429 });
 });
