@@ -37,7 +37,7 @@ export const activityMapHtml = `<!doctype html>
       markers.forEach((marker) => marker.remove());
       markers = [state.origin, state.destination, state.selected].flatMap((point, index) => {
         if (!point) return [];
-        const marker = new maplibregl.Marker({ color: ['#16834F', '#B63939', '#176B50'][index] });
+        const marker = new maplibregl.Marker({ color: ['#3D8F74', '#B63939', '#176B50'][index] });
         marker.getElement().setAttribute('aria-label', ['Starting point', 'Destination', 'Selected location'][index]);
         return [marker.setLngLat(toLngLat(point)).addTo(map)];
       });
@@ -86,7 +86,7 @@ export const activityMapHtml = `<!doctype html>
             type: 'line',
             source: 'activity-route',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#087F57', 'line-width': 5 }
+            paint: { 'line-color': '#176B50', 'line-width': 5 }
           });
           loaded = true;
           drawRoute();

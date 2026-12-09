@@ -4,7 +4,7 @@ module.exports = {
   darkMode: "class",
   theme: {
     extend: {
-      colors: { cream: "#FFF9F0", forest: { DEFAULT: "#176B50", deep: "#0F4D39", soft: "#E6F4EE" } },
+      colors: { cream: "#FFF9F0", forest: { DEFAULT: "#176B50", deep: "#0F4D39", tint: "#3D8F74", soft: "#E6F4EE" } },
     },
   },
 };
