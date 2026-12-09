@@ -14,9 +14,10 @@ class ApiError extends Error {
   }
 }
 
-function integration(send, key = "fake-key") {
+function integration(send, key = "fake-key", logs = []) {
   const context = { __hooks: "../backend/pb_hooks", BadRequestError: Error, ApiError,
-    $os: { getenv: () => key }, $http: { send } };
+    $os: { getenv: () => key }, $http: { send },
+    $app: { logger: () => ({ warn: (...entry) => logs.push(entry) }) } };
   function load(path, additions = {}) {
     const module = { exports: {} };
     runInNewContext(readFileSync(new URL(path, import.meta.url), "utf8"),
@@ -80,4 +81,20 @@ test("maps no route and rate limiting while treating bad upstream responses and 
     assert.throws(() => integration(() => response)("estimate", input), { status });
   }
   assert.throws(() => integration(() => { throw new Error("timeout"); })("terrain", input), { status: 503 });
+});
+
+test("FullyFilled failures are logged with the status but without the key or coordinates", () => {
+  const logs = [];
+  const rejected = integration(() => ({ statusCode: 401, json: { error: { code: "UNAUTHORIZED" } } }), "secret-key", logs);
+  assert.throws(() => rejected("estimate", input), { status: 503 });
+  assert.throws(() => integration(() => ({ statusCode: 200, json: {} }), "secret-key", logs)("terrain", input), { status: 503 });
+  assert.throws(() => integration(() => { throw new Error("context deadline exceeded"); }, "secret-key", logs)("terrain", input), { status: 503 });
+  assert.throws(() => integration(() => assert.fail("no call"), "", logs)("estimate", input), { status: 503 });
+  assert.deepEqual(logs.map(entry => entry.slice(1)), [
+    ["service", "fullyfilled", "endpoint", "estimate", "status", 401, "code", "UNAUTHORIZED"],
+    ["service", "fullyfilled", "endpoint", "terrain", "status", 200, "code", "INVALID_RESPONSE"],
+    ["service", "fullyfilled", "endpoint", "terrain", "reason", "timeout"],
+    ["service", "fullyfilled", "endpoint", "estimate", "reason", "missing FULLYFILLED_API_KEY"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(logs), /secret-key|6\.89|107\.6/);
 });

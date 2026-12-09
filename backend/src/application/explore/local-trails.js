@@ -17,13 +17,16 @@ function measuredTrails(query) {
     const params = {};
     if (min !== undefined) params.min_kcal = min;
     if (max !== undefined) params.max_kcal = max;
-    const trails = get("measured-trails", params, "trails").map(item => ({
+    // The app loads the unfiltered catalog each time Nearby Stops opens, so only that request is cached.
+    const cacheKey = Object.keys(params).length ? undefined : "nusajalur:measured-trails";
+    const { items, stale } = get("measured-trails", params, "trails", cacheKey);
+    const trails = items.map(item => ({
         id: item.trail_id, title: item.title, city: item.city, theme: item.theme,
         description: item.description, difficulty: item.difficulty, distanceKm: item.distance_km,
         durationMin: item.est_duration_min, steps: item.est_steps, caloriesKcal: item.est_kcal,
         stopsCount: item.waypoints_count,
     }));
-    return { trails };
+    return stale ? { trails, stale: true } : { trails };
 }
 
 // The app offers 1, 3 and 5 km; larger radii only add load on Nusajalur.
@@ -35,7 +38,7 @@ function nearbyStops(input) {
         !Number.isFinite(radiusM) || radiusM <= 0 || radiusM > maxRadiusM) {
         throw new BadRequestError("Provide valid search coordinates and a radius from 1 to 5000 m.");
     }
-    const stops = get("destinations-nearby", { lat, lon: lng, radius_m: radiusM }, "destinations").map(item => ({
+    const stops = get("destinations-nearby", { lat, lon: lng, radius_m: radiusM }, "destinations").items.map(item => ({
         id: item.waypoint_id, name: item.name, trailTitle: item.trail_title, distanceM: item.distance_m,
         point: { lat: item.lat, lng: item.lon }, businessName: item.umkm_name, promotion: item.promo_teaser,
     }));
