@@ -41,4 +41,10 @@ Set NUSAJALUR_API_KEY in the private STB .env and recreate PocketBase and the ga
 - GET /api/intakely/explore/local-trails accepts optional min_kcal and max_kcal and returns measured trail summaries.
 - POST /api/intakely/explore/local-trails/nearby accepts lat, lng and optional radiusM (1000 by default, at most 5000). The backend translates lng to Nusajalur's lon. Distances are straight-line. The mobile app displays the stops within the chosen radius and passes the selected stop's coordinates to Activity Routes.
 
+The unfiltered trail catalog, which the app loads each time Nearby Stops opens, is kept in PocketBase's in-memory store for 10 minutes. If Nusajalur fails, the backend serves the last copy up to 24 hours old and adds `stale: true`. Filtered catalogs and nearby searches always call Nusajalur, because they depend on user input. The cache resets when PocketBase restarts.
+
 Verify location access and nearby results on the STB and in Expo Go. The catalog supplies optional metadata for card illustrations. Use the nearby estimate button to verify the stop's name and coordinates are carried into the Activity Routes form.
+
+## Partner API failures
+
+When a call to FullyFilled or Nusajalur fails, PocketBase logs a warning named "Partner API call failed" with the service, the endpoint, and the upstream HTTP status and error code, or the reason (timeout, network, or a missing key). View it in the PocketBase dashboard under Logs, or with `docker compose logs pocketbase`. Entries never include API keys, coordinates, or weights.
