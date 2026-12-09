@@ -39,6 +39,6 @@ Verify an estimate with a demo account, then test point selection, the route pre
 Set NUSAJALUR_API_KEY in the private STB .env and recreate PocketBase and the gateway with the updated Compose file. Both Intakely routes require a PocketBase user session.
 
 - GET /api/intakely/explore/local-trails accepts optional min_kcal and max_kcal and returns measured trail summaries.
-- POST /api/intakely/explore/local-trails/nearby accepts lat, lng and optional radiusM (1000 by default). The backend translates lng to Nusajalur's lon. Distances are straight-line. The mobile app displays the stops within the chosen radius and passes the selected stop's coordinates to Activity Routes.
+- POST /api/intakely/explore/local-trails/nearby accepts lat, lng and optional radiusM (1000 by default, at most 5000). The backend translates lng to Nusajalur's lon. Distances are straight-line. The mobile app displays the stops within the chosen radius and passes the selected stop's coordinates to Activity Routes.
 
 Verify location access and nearby results on the STB and in Expo Go. The catalog supplies optional metadata for card illustrations. Use the nearby estimate button to verify the stop's name and coordinates are carried into the Activity Routes form.

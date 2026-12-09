@@ -24,7 +24,7 @@
           "Mitra"
         ],
         "summary": "Cari nutrisi bahan per 100 gram",
-        "description": "USDA FoodData Central search returns numeric fdcId and a string id. Without a configured USDA key this partner lookup serves the labeled sample. Batas partner adalah 10 request/detik per kunci dan 20 request/detik bersama.",
+        "description": "USDA FoodData Central search returns numeric fdcId and a string id. Without a configured USDA key this partner lookup answers 503. Batas partner adalah 10 request/detik per kunci dan 20 request/detik bersama.",
         "security": [
           {
             "PartnerApiKey": []
@@ -57,7 +57,7 @@
                   "properties": {
                     "source": {
                       "type": "string",
-                      "example": "sample"
+                      "example": "usda"
                     },
                     "items": {
                       "type": "array",
@@ -120,16 +120,17 @@
                   }
                 },
                 "example": {
-                  "source": "sample",
+                  "source": "usda",
                   "items": [
                     {
-                      "id": "tempeh",
+                      "id": "174272",
+                      "fdcId": 174272,
                       "name": "Tempeh",
                       "per100g": {
-                        "caloriesKcal": 190,
-                        "proteinG": 19,
-                        "fatG": 10,
-                        "carbsG": 9
+                        "caloriesKcal": 192,
+                        "proteinG": 20.3,
+                        "fatG": 10.8,
+                        "carbsG": 7.64
                       }
                     }
                   ]
@@ -147,7 +148,7 @@
             "description": "Batas request terlampaui."
           },
           "503": {
-            "description": "USDA unavailable."
+            "description": "USDA key not configured or USDA unavailable."
           }
         }
       }
