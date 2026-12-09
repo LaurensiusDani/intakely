@@ -260,6 +260,8 @@ Peta memakai layanan publik OpenFreeMap dan memerlukan koneksi internet. Expo Go
 
 ### Pemeriksaan proyek dan layanan
 
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) menjalankan test, typecheck, lint, parsing OpenAPI, serta validasi `compose.yaml` dan `nginx.conf` pada setiap pull request dan push ke `main`. Perintah yang sama dapat dijalankan secara lokal.
+
 ```sh
 npm run lint
 npm run typecheck

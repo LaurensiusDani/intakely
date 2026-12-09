@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Test, typecheck and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Parse OpenAPI contract
+        run: node -e 'JSON.parse(require("fs").readFileSync("docs/openapi.json", "utf8"))'
+
+  backend-config:
+    name: Compose and Nginx config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose file
+        run: docker compose --profile tunnel config --quiet
+      # The gateway resolves the pocketbase service by name, so map it for the syntax check.
+      - name: Validate Nginx gateway
+        run: >
+          docker run --rm --add-host pocketbase:127.0.0.1
+          -v "$PWD/backend/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
+          nginx:1.28-alpine nginx -t
