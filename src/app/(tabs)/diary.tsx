@@ -1,14 +1,13 @@
 import { router, useFocusEffect } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Pressable, Text, TextInput, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { DiaryCalendar } from "../../components/DiaryCalendar";
 import { Screen } from "../../components/Screen";
 import { WaterTracker } from "../../components/WaterTracker";
 import { dayLabel, shiftMonth, startOfMonth, todayInJakarta } from "../../diary/calendar";
-import { calorieTargetStatus, type CalendarTargetStatus, dailyProtein, diaryNumber, macroFields, parseDiaryDecimal, portionText, validPortionQuantity, type DiaryTarget, type Entry } from "../../diary/nutrition";
-import { createDiaryRecordId } from "../../diary/recordId";
-import { getDiaryMonthTargets, getDiaryTarget, listDiaryMonth, logDiaryFood } from "../../services/ApiService";
+import { calorieTargetStatus, type CalendarTargetStatus, dailyProtein, diaryNumber, portionText, type DiaryTarget, type Entry } from "../../diary/nutrition";
+import { getDiaryMonthTargets, getDiaryTarget, listDiaryMonth } from "../../services/ApiService";
 import { useSession } from "../../session";
 
 const meals = [
@@ -19,37 +18,25 @@ const meals = [
 ] as const;
 
 type Meal = (typeof meals)[number];
-type MacroField = (typeof macroFields)[number]["id"];
-const portionUnits = [
-  { id: "serving", label: "Servings" },
-  { id: "g", label: "Grams (g)" },
-  { id: "ml", label: "Milliliters (ml)" },
-] as const;
 const calorieIcon = require("../../../Design/Diary_Asset/Diary_YellowFire-Icon.png");
 const proteinIcon = require("../../../Design/Diary_Asset/Diary_StrongArm-Icon.png");
+
+/** Suggests the meal people are most likely logging at this hour in Jakarta. */
+function mealForHour(now = Date.now()): Meal["id"] {
+  const hour = new Date(now + 7 * 3600000).getUTCHours();
+  return hour < 10 ? "breakfast" : hour < 15 ? "lunch" : hour < 21 ? "dinner" : "snacks";
+}
 
 export default function DiaryScreen() {
   const { session } = useSession();
   const [day, setDay] = useState(todayInJakarta);
   const [expandedMeal, setExpandedMeal] = useState<Meal["id"] | null>(null);
-  const [meal, setMeal] = useState<Meal>(meals[0]);
-  const [name, setName] = useState("");
-  const [calories, setCalories] = useState("");
-  const [unit, setUnit] = useState<Entry["unit"]>("serving");
-  const [referenceAmount, setReferenceAmount] = useState("1");
-  const [consumedAmount, setConsumedAmount] = useState("1");
-  const [saveForLater, setSaveForLater] = useState(false);
   const [monthTargets, setMonthTargets] = useState<{ month: string; revision: number; targets: (Pick<DiaryTarget, "caloriesKcal" | "proteinGrams"> & { effectiveOn: string })[] }>();
-  const [macros, setMacros] = useState<Partial<Record<MacroField, string>>>({});
   const [targetResult, setTargetResult] = useState<{ day: string; revision: number; target: DiaryTarget | null; failed?: boolean }>();
   const [items, setItems] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [loadError, setLoadError] = useState("");
-  const [saveError, setSaveError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const draftIds = useRef(new Map<string, string>());
-  const saveInFlight = useRef(false);
   const reloadOnReturn = useRef(false);
   const token = session?.token;
   const owner = session?.record.id;
@@ -105,74 +92,20 @@ export default function DiaryScreen() {
   }, [reload]));
 
   function selectDay(date: string) {
-    if (saveInFlight.current || date > todayInJakarta() || date === day) return;
+    if (date > todayInJakarta() || date === day) return;
     if (startOfMonth(date) !== monthStart) {
       setItems([]);
       setLoading(true);
       setLoadError("");
     }
-    setSaveError("");
     setDay(date);
   }
 
-  const referenceQuantity = parseDiaryDecimal(referenceAmount);
-  const quantity = parseDiaryDecimal(consumedAmount);
-  const referenceCaloriesKcal = parseDiaryDecimal(calories);
-  const validPortions = validPortionQuantity(referenceQuantity) && validPortionQuantity(quantity);
-  const validCalories = Number.isFinite(referenceCaloriesKcal) && referenceCaloriesKcal >= 0 && referenceCaloriesKcal <= 100000;
-  const caloriesKcal = quantity / referenceQuantity * referenceCaloriesKcal;
-
-  async function addFood() {
-    if (!token || !owner || saveInFlight.current || loading || day > todayInJakarta()) return;
-    if (!name.trim() || !validCalories) {
-      setSaveError("Enter a food name and a calorie amount from 0 to 100,000.");
-      return;
-    }
-    if (!validPortions || caloriesKcal > 100000) {
-      setSaveError("Use amounts from 0.001 to 100,000, with no more than 100,000 kcal consumed.");
-      return;
-    }
-    const nutrition: Partial<Record<MacroField, number>> = {};
-    for (const { id, label } of macroFields) {
-      const raw = macros[id]?.trim();
-      if (!raw) continue;
-      const grams = parseDiaryDecimal(raw);
-      if (!Number.isFinite(grams) || grams < 0 || grams > 100000) {
-        setSaveError(`Enter ${label.toLowerCase()} from 0 to 100,000 g, or leave it blank.`);
-        return;
-      }
-      nutrition[id] = grams;
-    }
-    saveInFlight.current = true;
-    setSaving(true);
-    setSaveError("");
-    try {
-      const id = draftIds.current.get(day) ?? createDiaryRecordId();
-      draftIds.current.set(day, id);
-      const saved = await logDiaryFood(token, {
-        id, loggedOn: day, meal: meal.id, name: name.trim(), saveForLater,
-        quantity, unit, caloriesKcal, referenceQuantity, referenceCaloriesKcal, ...nutrition,
-      });
-      draftIds.current.clear();
-      setName("");
-      setCalories("");
-      setUnit("serving");
-      setReferenceAmount("1");
-      setConsumedAmount("1");
-      setMacros({});
-      setSaveForLater(false);
-      setExpandedMeal(meal.id);
-      setItems((current) => [...current.filter((item) => item.id !== saved.id), saved]);
-      if (loadError) reload();
-    } catch (problem) {
-      setSaveError(problem instanceof Error ? problem.message : "Could not save. Try again.");
-    } finally {
-      saveInFlight.current = false;
-      setSaving(false);
-    }
+  function openFoodSearch(meal: Meal["id"]) {
+    reloadOnReturn.current = true;
+    router.push({ pathname: "../food-search", params: { meal, day } });
   }
 
-  const input = "rounded-xl border border-forest/30 bg-white px-4 py-3 text-base text-forest-deep";
   const dayItems = items.filter((item) => item.loggedOn === day);
   const recorded = new Set(items.map((item) => item.loggedOn));
   const total = dayItems.reduce((sum, item) => sum + item.caloriesKcal, 0);
@@ -225,7 +158,7 @@ export default function DiaryScreen() {
 
   return (
     <Screen title="Diary">
-      <DiaryCalendar selected={day} today={todayInJakarta()} recorded={recorded} targetStatus={calendarStatus} disabled={saving} onSelect={selectDay} />
+      <DiaryCalendar selected={day} today={todayInJakarta()} recorded={recorded} targetStatus={calendarStatus} disabled={false} onSelect={selectDay} />
       <View className="gap-2">
         <Text className="text-sm font-medium text-forest-deep">{dayLabel(day)}</Text>
         <View className="flex-row gap-2">
@@ -250,9 +183,9 @@ export default function DiaryScreen() {
           ))}
         </View>
       </View>
-      {loadError ? <Text accessibilityRole="alert" className="text-red-700">{loadError}</Text> : null}
-      <Pressable accessibilityRole="button" onPress={reload} disabled={loading || saving}>
-        <Text className="py-2 font-semibold text-forest">{loadError ? "Retry" : "Refresh entries"}</Text>
+      {loadError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-red-700">{loadError}</Text> : null}
+      <Pressable accessibilityRole="button" onPress={reload} disabled={loading} className="min-h-12 justify-center self-start">
+        <Text className="font-semibold text-forest">{loadError ? "Retry" : "Refresh entries"}</Text>
       </Pressable>
       {meals.map((group) => {
         const expanded = expandedMeal === group.id;
@@ -263,11 +196,10 @@ export default function DiaryScreen() {
           : "Protein unavailable";
         return (
           <View key={group.id} className="rounded-2xl border border-forest/15 bg-[#FFFCF7]">
-            <Pressable accessibilityRole="button" accessibilityHint="Search foods for this meal" disabled={saving}
+            <Pressable accessibilityRole="button" accessibilityHint="Search foods for this meal"
               onPress={() => {
                 setExpandedMeal(group.id);
-                reloadOnReturn.current = true;
-                router.push({ pathname: "../food-search", params: { meal: group.id, day } });
+                openFoodSearch(group.id);
               }}
               className="min-h-16 flex-row items-center gap-3 p-3">
               <Image source={group.icon} accessible={false} resizeMode="contain" className="h-9 w-9" />
@@ -285,14 +217,14 @@ export default function DiaryScreen() {
               />
             </Pressable>
             {groupItems.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-              onPress={() => setExpandedMeal(expanded ? null : group.id)} className="px-4 py-2">
+              onPress={() => setExpandedMeal(expanded ? null : group.id)} className="min-h-12 justify-center px-4">
               <Text className="font-semibold text-forest">{expanded ? "Hide entries" : "View entries"}</Text>
             </Pressable>}
             {expanded && groupItems.length > 0 && (
               <View className="border-t border-forest/15 px-4">
                 {groupItems.map((item) => (
                   <Pressable key={item.id} accessibilityRole="button" accessibilityHint="Opens food details"
-                    disabled={saving} onPress={() => {
+                    onPress={() => {
                       reloadOnReturn.current = true;
                       router.push({ pathname: "/diary-entry/[id]", params: { id: item.id } });
                     }}
@@ -308,78 +240,12 @@ export default function DiaryScreen() {
         );
       })}
       {token && owner && <WaterTracker key={day} day={day} token={token} owner={owner} targetMl={target?.waterMl ?? null} />}
-      <View className="gap-3">
-        <Text accessibilityRole="header" className="text-xl font-semibold text-forest-deep">Add food manually</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {meals.map((option) => (
-            <Pressable key={option.id} accessibilityRole="button" accessibilityState={{ selected: meal.id === option.id }}
-              onPress={() => { if (meal.id !== option.id) draftIds.current.clear(); setMeal(option); }} disabled={saving}
-              className={meal.id === option.id ? "rounded-full bg-forest px-3 py-2" : "rounded-full bg-forest-soft px-3 py-2"}>
-              <Text className={meal.id === option.id ? "text-white" : "text-forest-deep"}>{option.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <TextInput accessibilityLabel="Food name" className={input} placeholder="Food name"
-          value={name} onChangeText={(value) => { draftIds.current.clear(); setName(value); }}
-          maxLength={100} editable={!saving} />
-        <Text className="font-semibold text-forest-deep">Portion unit</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {portionUnits.map((option) => (
-            <Pressable key={option.id} accessibilityRole="button" accessibilityState={{ selected: unit === option.id }}
-              disabled={saving} onPress={() => {
-                if (unit === option.id) return;
-                draftIds.current.clear();
-                setUnit(option.id);
-                const amount = option.id === "serving" ? "1" : "100";
-                setReferenceAmount(amount);
-                setConsumedAmount(amount);
-              }}
-              className={unit === option.id ? "rounded-full bg-forest px-3 py-2" : "rounded-full bg-forest-soft px-3 py-2"}>
-              <Text className={unit === option.id ? "text-white" : "text-forest-deep"}>{option.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <View className="flex-row gap-2">
-          <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-sm font-semibold text-forest-deep">Reference ({unit})</Text>
-            <TextInput accessibilityLabel={`Reference amount in ${unit}`} className={input}
-              value={referenceAmount} onChangeText={(value) => { draftIds.current.clear(); setReferenceAmount(value); }}
-              keyboardType="decimal-pad" editable={!saving} />
-          </View>
-          <View className="min-w-0 flex-1 gap-1">
-            <Text className="text-sm font-semibold text-forest-deep">Consumed ({unit})</Text>
-            <TextInput accessibilityLabel={`Consumed amount in ${unit}`} className={input}
-              value={consumedAmount} onChangeText={(value) => { draftIds.current.clear(); setConsumedAmount(value); }}
-              keyboardType="decimal-pad" editable={!saving} />
-          </View>
-        </View>
-        <TextInput accessibilityLabel="Calories per reference amount" className={input} placeholder="Calories per reference amount"
-          value={calories} onChangeText={(value) => { draftIds.current.clear(); setCalories(value); }}
-          keyboardType="decimal-pad" editable={!saving} />
-        <Text className="text-sm text-forest-deep">Optional nutrition per reference amount</Text>
-        <View className="flex-row gap-2">
-          {macroFields.map(({ id, label }) => (
-            <TextInput key={id} accessibilityLabel={`${label} in grams per reference amount`}
-              className="min-w-0 flex-1 rounded-xl border border-forest/30 bg-white px-2 py-3 text-forest-deep"
-              placeholder={`${label} (g)`} value={macros[id] ?? ""} keyboardType="decimal-pad" editable={!saving}
-              onChangeText={(value) => { draftIds.current.clear(); setMacros((current) => ({ ...current, [id]: value })); }} />
-          ))}
-        </View>
-        {validPortions && validCalories && caloriesKcal <= 100000 && (
-          <Text className="font-semibold text-forest-deep">{diaryNumber.format(caloriesKcal)} kcal to log</Text>
-        )}
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: saveForLater }}
-          onPress={() => { draftIds.current.clear(); setSaveForLater(!saveForLater); }} disabled={saving}
-          className="min-h-11 flex-row items-center gap-3">
-          <Text className="text-lg font-bold text-forest">{saveForLater ? "☑" : "☐"}</Text>
-          <Text className="font-medium text-forest-deep">Save to My Foods</Text>
-        </Pressable>
-        {saveError ? <Text accessibilityRole="alert" className="text-red-700">{saveError}</Text> : null}
-        <Pressable accessibilityRole="button" onPress={addFood} disabled={saving || loading}
-          className="items-center rounded-xl bg-forest p-4 disabled:opacity-65">
-          <Text className="font-semibold text-white">{saving ? "Saving…" : "Save food"}</Text>
-        </Pressable>
-      </View>
+      <Pressable accessibilityRole="button" disabled={loading || !!loadError}
+        onPress={() => openFoodSearch(mealForHour())}
+        className="min-h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-forest px-4 disabled:opacity-65">
+        <SymbolView name={{ android: "add", ios: "plus", web: "add" }} size={22} tintColor="#FFFFFF" />
+        <Text className="text-lg font-bold text-white">Add Food</Text>
+      </Pressable>
     </Screen>
   );
 }

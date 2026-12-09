@@ -25,6 +25,7 @@ function Navigator() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="diary-entry/[id]" />
           <Stack.Screen name="food-search" />
+          <Stack.Screen name="manual-food" />
           <Stack.Screen name="explore-feature/[feature]" />
         </Stack.Protected>
       </Stack>
