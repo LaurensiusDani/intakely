@@ -17,8 +17,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { signIn, signUp } from "../services/ApiService";
 import { useSession } from "../session";
 
-const logo = require("../../Design/Intakely_Logo.png");
-const wave = require("../../Design/Login_Asset/Login_Asset-Wave.png");
+const logo = require("../../Design/Intakely_Logo.jpg");
+const wave = require("../../Design/Login_Asset/Login_Asset-Wave.jpg");
 const nameIcon = require("../../Design/SignUp_Asset/SignUp_FullName-Icon.png");
 const loginEmailIcon = require("../../Design/Login_Asset/Login_Email-Icon.png");
 const loginPasswordIcon = require("../../Design/Login_Asset/Login_Password-Icon.png");
