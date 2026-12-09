@@ -213,16 +213,17 @@ curl -fsS -G -H "X-API-Key: $partner_key" \
 unset partner_key
 ```
 
-Jika `USDA_API_KEY` terpasang, lookup mengembalikan hingga 15 pilihan dari USDA FoodData Central (Foundation, SR Legacy, dan Survey) dengan `fdcId` dan nutrisi per 100 g. Jika key USDA kosong, lookup mitra menyediakan data contoh Tempeh seperti berikut. Pencarian makanan di Diary menjawab `503` saat key USDA kosong. Kegagalan USDA saat mode live menghasilkan error.
+Lookup mengembalikan hingga 15 pilihan dari USDA FoodData Central (Foundation, SR Legacy, dan Survey) dengan `fdcId` dan nutrisi per 100 g, seperti contoh berikut. Jika `USDA_API_KEY` kosong atau USDA tidak dapat dihubungi, lookup, compare, dan pencarian makanan di Diary menjawab `503`, sehingga mitra tidak menerima data yang bukan dari USDA.
 
 ```json
 {
-  "source": "sample",
+  "source": "usda",
   "items": [
     {
-      "id": "tempeh",
+      "id": "174272",
+      "fdcId": 174272,
       "name": "Tempeh",
-      "per100g": {"caloriesKcal": 190, "proteinG": 19, "fatG": 10, "carbsG": 9}
+      "per100g": {"caloriesKcal": 192, "proteinG": 20.3, "fatG": 10.8, "carbsG": 7.64}
     }
   ]
 }
