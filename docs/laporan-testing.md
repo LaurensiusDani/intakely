@@ -92,30 +92,30 @@ Konfigurasi Jest ada di `package.json` (`preset: "jest-expo"`). Test untuk backe
 
 ## 3. Uji fungsional (manual)
 
-Dijalankan di HP Android dengan APK release. Isi kolom Hasil setelah pengujian.
+Dijalankan di HP Android dengan APK release. Kode TC merujuk ke Tabel 6.1.1 pada laporan akhir.
 
 | No | Fitur | Langkah | Hasil yang diharapkan | Hasil |
 | --- | --- | --- | --- | --- |
-| F1 | Daftar akun | Create account → isi nama, email, sandi ≥ 8 karakter | Masuk ke onboarding | |
-| F2 | Validasi daftar | Sandi 5 karakter | Pesan error, tidak terkirim | |
-| F3 | Login | Email dan sandi akun demo | Masuk ke tab Diary | |
-| F4 | Login gagal | Sandi salah | Pesan error dari server | |
-| F5 | Sesi tersimpan | Tutup lalu buka aplikasi | Tetap login | |
-| F6 | Onboarding | Pilih tujuan, isi data tubuh, simpan target | Masuk ke tab Diary | |
-| F7 | Navigasi tab | Pindah Diary, Reports, Explore, Profile | Semua layar tampil | |
-| F8 | Cari makanan | Diary → pilih waktu makan → cari "tempeh" | Hasil USDA tampil | |
-| F9 | Catat makanan | Pilih makanan, ubah porsi, simpan | Entri muncul, kalori bertambah | |
-| F10 | Validasi porsi | Porsi 0 atau kosong | Tidak bisa disimpan | |
-| F11 | Edit/hapus entri | Buka entri → ubah porsi atau hapus | Total diperbarui | |
-| F12 | Catat air | Tambah air di Diary | Total air bertambah | |
-| F13 | Reports | Pilih periode minggu ini | Ringkasan dan grafik tampil | |
-| F14 | Profile | Ubah target dan catat berat | Tersimpan, grafik berat diperbarui | |
-| F15 | Nearby Stops (Nusajalur) | Explore → Nearby Stops → Use my location, radius 3 km | Daftar tempat singgah tampil | |
-| F16 | Activity Routes (FullyFilled) | Pilih stop → Estimate route | Peta, jarak, durasi, kalori walk/jog/run tampil | |
-| F17 | Data kosong | Radius 1 km di lokasi tanpa stop | Pesan "tidak ada" yang jelas | |
-| F18 | Izin lokasi ditolak | Tolak izin lokasi | Pesan dan cara mengaktifkan, tidak crash | |
-| F19 | Tanpa internet | Mode pesawat → buka Explore | Pesan "No connection", tidak crash | |
-| F20 | API mitra mati | Uji saat API mitra tidak tersedia | Pesan layanan tidak tersedia, fitur lain tetap jalan | |
+| F1 | Daftar akun | Create account → isi nama, email, sandi ≥ 8 karakter | Masuk ke onboarding | Belum diuji |
+| F2 | Validasi daftar | Sandi 5 karakter | Pesan error, tidak terkirim | Lulus otomatis (Jest U4); belum diuji manual |
+| F3 | Login | Email dan sandi akun demo | Masuk ke tab Diary | Lulus (TC-06) |
+| F4 | Login gagal | Sandi salah | Pesan error dari server | Lulus otomatis dengan API tiruan (Jest U3); belum diuji manual |
+| F5 | Sesi tersimpan | Tutup lalu buka aplikasi | Tetap login | Belum diuji |
+| F6 | Onboarding | Pilih tujuan, isi data tubuh, simpan target | Masuk ke tab Diary | Lulus (TC-11) |
+| F7 | Navigasi tab | Pindah Diary, Reports, Explore, Profile | Semua layar tampil | Belum diuji |
+| F8 | Cari makanan | Diary → pilih waktu makan → cari "tempeh" | Hasil USDA tampil | Belum diuji |
+| F9 | Catat makanan | Pilih makanan, ubah porsi, simpan | Entri muncul, kalori bertambah | Lulus (TC-06) |
+| F10 | Validasi porsi | Porsi 0 atau kosong | Tidak bisa disimpan | Lulus otomatis untuk validasi input (Jest U12); belum diuji manual |
+| F11 | Edit/hapus entri | Buka entri → ubah porsi atau hapus | Total diperbarui | Belum diuji |
+| F12 | Catat air | Tambah air di Diary | Total air bertambah | Belum diuji |
+| F13 | Reports | Pilih periode minggu ini | Ringkasan dan grafik tampil | Lulus (TC-07) |
+| F14 | Profile | Ubah target dan catat berat | Tersimpan, grafik berat diperbarui | Belum diuji |
+| F15 | Nearby Stops (Nusajalur) | Explore → Nearby Stops → Use my location, radius 3 km | Daftar tempat singgah tampil | Lulus (TC-12) |
+| F16 | Activity Routes (FullyFilled) | Pilih stop → Estimate route | Peta, jarak, durasi, kalori walk/jog/run tampil | Lulus (TC-04: 711 m, medan moderate) |
+| F17 | Data kosong | Radius 1 km di lokasi tanpa stop | Pesan "tidak ada" yang jelas | Lulus (TC-10) |
+| F18 | Izin lokasi ditolak | Tolak izin lokasi | Pesan dan cara mengaktifkan, tidak crash | Lulus (TC-08) |
+| F19 | Tanpa internet | Mode pesawat → buka Explore | Pesan "No connection", tidak crash | Belum diuji di APK; hanya simulasi Jest (I36) |
+| F20 | API mitra mati | Uji saat API mitra tidak tersedia | Pesan layanan tidak tersedia, fitur lain tetap jalan | Sebagian: pesan dan tombol ulang tampil (TC-09); fitur lain belum diperiksa |
 
 ## 4. Uji integrasi dengan URL publik
 
@@ -126,7 +126,31 @@ node backend/smoke-diary.mjs https://jensenhuang.stei.fun
 node backend/smoke-explore.mjs https://jensenhuang.stei.fun | tee smoke-explore.log
 ```
 
-Tempel log hasil `smoke-explore.mjs` di sini sebagai bukti pemanggilan API FullyFilled dan Nusajalur.
+Log `smoke-explore.mjs` terhadap https://jensenhuang.stei.fun pada 9 Desember 2026 (waktu UTC), sebagai bukti pemanggilan API FullyFilled dan Nusajalur:
+
+```text
+2026-12-09T12:43:57.500Z POST /api/intakely/explore/activity-routes/estimate -> 401 (911 ms)
+2026-12-09T12:43:57.999Z GET /api/intakely/explore/local-trails -> 401 (496 ms)
+2026-12-09T12:43:58.151Z GET /api/intakely/explore/activity-routes/estimate -> 403 (151 ms)
+2026-12-09T12:44:00.035Z POST /api/collections/users/records -> 200 (1881 ms)
+2026-12-09T12:44:01.674Z POST /api/collections/users/auth-with-password -> 200 (1639 ms)
+2026-12-09T12:44:01.862Z POST /api/intakely/explore/activity-routes/estimate -> 400 (188 ms)
+2026-12-09T12:44:02.062Z POST /api/intakely/explore/activity-routes/estimate -> 400 (200 ms)
+2026-12-09T12:44:02.756Z POST /api/intakely/explore/activity-routes/terrain -> 400 (694 ms)
+2026-12-09T12:44:03.037Z GET /api/intakely/explore/local-trails?min_kcal=300&max_kcal=100 -> 400 (281 ms)
+2026-12-09T12:44:03.206Z GET /api/intakely/explore/local-trails?min_kcal=abc -> 400 (168 ms)
+2026-12-09T12:44:03.352Z POST /api/intakely/explore/local-trails/nearby -> 400 (146 ms)
+2026-12-09T12:44:03.877Z GET /api/intakely/explore/local-trails -> 200 (524 ms)
+2026-12-09T12:44:03.877Z Nusajalur returned 22 trail(s) in Bandung.
+2026-12-09T12:44:06.065Z POST /api/intakely/explore/local-trails/nearby -> 200 (2188 ms)
+2026-12-09T12:44:06.065Z Nusajalur returned 67 stop(s) within 5 km.
+2026-12-09T12:44:06.065Z Estimating a route to stop "Kebun Binatang Bandung".
+2026-12-09T12:44:08.184Z POST /api/intakely/explore/activity-routes/estimate -> 200 (2119 ms)
+2026-12-09T12:44:08.186Z FullyFilled route is 711 m; walking burns about 35 kcal.
+2026-12-09T12:44:10.090Z POST /api/intakely/explore/activity-routes/terrain -> 200 (1904 ms)
+2026-12-09T12:44:10.090Z FullyFilled terrain is moderate.
+Explore auth, validation, Nusajalur trails and stops, and FullyFilled route and terrain passed.
+```
 
 ## 5. Debugging
 

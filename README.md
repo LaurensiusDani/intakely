@@ -260,8 +260,8 @@ Intakely memakai API dua kelompok lain. Backend memanggil keduanya dari server d
 | Data dipakai | Jarak, durasi, pace, kalori walk/jog/run, garis rute GeoJSON, level medan | Katalog trek terukur dan tempat singgah terdekat |
 | Fitur di aplikasi | Explore → Activity Routes | Explore → Nearby Stops |
 | Timeout | 14 detik | 8 detik |
-| Batas pemanggilan | TODO: isi sesuai kesepakatan dengan FullyFilled | TODO: isi sesuai kesepakatan dengan Nusajalur |
-| Kontak | TODO | TODO |
+| Batas pemanggilan | 10 request/detik per IP, lonjakan 20 | 60 request/menit per IP |
+| Kontak | Kontak kelompok inggrisbng2 di API Registry kelas | Tidak ada kanal khusus yang disepakati |
 
 Jika layanan mitra mati, aplikasi tetap berjalan. Backend menjawab `503` dengan pesan yang jelas, `429` diteruskan sebagai "Service busy", dan katalog Nusajalur tanpa filter disajikan dari cache hingga 24 jam dengan tanda `stale: true`. Bukti pemanggilan dicatat oleh `backend/smoke-explore.mjs`.
 
@@ -269,7 +269,7 @@ Jika layanan mitra mati, aplikasi tetap berjalan. Backend menjawab `503` dengan 
 
 | Email | Kata sandi |
 | --- | --- |
-| TODO | TODO |
+| `intakely-demo-cut@example.com` | `passdemo123` |
 
 Akun ini memakai data fiktif dan sudah menyelesaikan onboarding.
 
