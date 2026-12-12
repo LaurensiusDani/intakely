@@ -6,8 +6,8 @@
 
 | Jenis uji | Alat | Hasil |
 | --- | --- | --- |
-| Unit test dan uji komponen | Jest 30 + `jest-expo`, React Native Testing Library 14 | 59 lulus, 0 gagal (10 suite) |
-| Uji integrasi API mitra (otomatis) | Jest dengan respons FullyFilled, Nusajalur, dan USDA yang ditiru | Termasuk dalam 59 test di atas |
+| Unit test dan uji komponen | Jest 30 + `jest-expo`, React Native Testing Library 14 | 81 lulus, 0 gagal (16 suite) |
+| Uji integrasi API mitra (otomatis) | Jest dengan respons FullyFilled, Nusajalur, dan USDA yang ditiru | Termasuk dalam 81 test di atas |
 | Uji integrasi API (URL publik) | `backend/smoke-explore.mjs`, `backend/smoke-diary.mjs` | Lihat bagian 4 |
 | Uji fungsional | Manual di Android (Expo Go dan APK release) | Lihat bagian 3 |
 | Pemeriksaan statis | ESLint (`expo lint`), TypeScript (`tsc --noEmit`) | Lulus |
@@ -90,32 +90,58 @@ Konfigurasi Jest ada di `package.json` (`preset: "jest-expo"`). Test untuk backe
 | I37–I39 | `explore-request` | HTTP 422, 429, 503 dari server ditampilkan dengan pesan yang sesuai | Lulus |
 | I40 | `explore-request` | Daftar trek kosong dikembalikan apa adanya | Lulus |
 
+### 2.4 Uji layar (respons API ditiru)
+
+Layar dirender dengan React Native Testing Library. `ApiService` diganti tiruan, sehingga test memeriksa perilaku layar tanpa server sungguhan dan tanpa HP.
+
+| No | File | Skenario | Hasil |
+| --- | --- | --- | --- |
+| K1 | `session` | Sesi tersimpan dipulihkan saat aplikasi dibuka dan token diperbarui | Lulus |
+| K2 | `session` | Sesi tersimpan tetap dipakai saat pembaruan token gagal karena offline | Lulus |
+| K3 | `session` | Tanpa sesi tersimpan, aplikasi mulai dalam keadaan logout | Lulus |
+| K4 | `session` | Membuka ulang aplikasi dengan sesi tersimpan melewati layar login ke Diary | Lulus |
+| K5 | `tab-screens` | Tab bar berisi Diary, Reports, Explore, dan Profile | Lulus |
+| K6–K9 | `tab-screens` | Layar Diary, Reports, Explore, dan Profile tampil | Lulus |
+| K10 | `food-search` | Pencarian menampilkan makanan dari hasil USDA | Lulus |
+| K11 | `food-search` | Pencarian tanpa hasil menampilkan pesan | Lulus |
+| K12 | `food-search` | Makanan terpilih dicatat dengan porsi yang diubah, lalu layar ditutup | Lulus |
+| K13 | `food-search` | Porsi nol tidak bisa disimpan | Lulus |
+| K14 | `diary-entry` | Ubah porsi memperbarui kalori dan menyimpan porsi baru | Lulus |
+| K15 | `diary-entry` | Hapus entri meminta konfirmasi, menghapus, lalu menutup layar | Lulus |
+| K16 | `diary-entry` | Simpan yang gagal menampilkan pesan dan layar tetap terbuka | Lulus |
+| K17 | `water-tracker` | Tambah air menyimpan entri dan menaikkan total hari itu | Lulus |
+| K18 | `water-tracker` | Edit entri air memperbarui total | Lulus |
+| K19 | `water-tracker` | Jumlah air tidak valid ditolak tanpa memanggil API | Lulus |
+| K20 | `profile-screen` | Ubah target kalori menyimpan target dan memuat ulang profil | Lulus |
+| K21 | `profile-screen` | Catat berat menyimpan berat dan memperbarui riwayat | Lulus |
+| K22 | `profile-screen` | Berat tidak valid ditolak tanpa memanggil API | Lulus |
+
 ## 3. Uji fungsional (manual)
 
-Dijalankan di HP Android dengan APK release. Isi kolom Hasil setelah pengujian.
+Dijalankan di HP Android dengan APK release. Kode TC merujuk ke Tabel 6.1.1 pada laporan akhir.
 
 | No | Fitur | Langkah | Hasil yang diharapkan | Hasil |
 | --- | --- | --- | --- | --- |
-| F1 | Daftar akun | Create account → isi nama, email, sandi ≥ 8 karakter | Masuk ke onboarding | |
-| F2 | Validasi daftar | Sandi 5 karakter | Pesan error, tidak terkirim | |
-| F3 | Login | Email dan sandi akun demo | Masuk ke tab Diary | |
-| F4 | Login gagal | Sandi salah | Pesan error dari server | |
-| F5 | Sesi tersimpan | Tutup lalu buka aplikasi | Tetap login | |
-| F6 | Onboarding | Pilih tujuan, isi data tubuh, simpan target | Masuk ke tab Diary | |
-| F7 | Navigasi tab | Pindah Diary, Reports, Explore, Profile | Semua layar tampil | |
-| F8 | Cari makanan | Diary → pilih waktu makan → cari "tempeh" | Hasil USDA tampil | |
-| F9 | Catat makanan | Pilih makanan, ubah porsi, simpan | Entri muncul, kalori bertambah | |
-| F10 | Validasi porsi | Porsi 0 atau kosong | Tidak bisa disimpan | |
-| F11 | Edit/hapus entri | Buka entri → ubah porsi atau hapus | Total diperbarui | |
-| F12 | Catat air | Tambah air di Diary | Total air bertambah | |
-| F13 | Reports | Pilih periode minggu ini | Ringkasan dan grafik tampil | |
-| F14 | Profile | Ubah target dan catat berat | Tersimpan, grafik berat diperbarui | |
-| F15 | Nearby Stops (Nusajalur) | Explore → Nearby Stops → Use my location, radius 3 km | Daftar tempat singgah tampil | |
-| F16 | Activity Routes (FullyFilled) | Pilih stop → Estimate route | Peta, jarak, durasi, kalori walk/jog/run tampil | |
-| F17 | Data kosong | Radius 1 km di lokasi tanpa stop | Pesan "tidak ada" yang jelas | |
-| F18 | Izin lokasi ditolak | Tolak izin lokasi | Pesan dan cara mengaktifkan, tidak crash | |
-| F19 | Tanpa internet | Mode pesawat → buka Explore | Pesan "No connection", tidak crash | |
-| F20 | API mitra mati | Uji saat API mitra tidak tersedia | Pesan layanan tidak tersedia, fitur lain tetap jalan | |
+| F1 | Daftar akun | Create account → isi nama, email, sandi ≥ 8 karakter | Masuk ke onboarding | Lulus |
+| F2 | Validasi daftar | Sandi 5 karakter | Pesan error, tidak terkirim | Lulus |
+| F3 | Login | Email dan sandi akun demo | Masuk ke tab Diary | Lulus (TC-06) |
+| F4 | Login gagal | Sandi salah | Pesan error dari server | Lulus |
+| F5 | Sesi tersimpan | Tutup lalu buka aplikasi | Tetap login | Lulus |
+| F6 | Onboarding | Pilih tujuan, isi data tubuh, simpan target | Masuk ke tab Diary | Lulus (TC-11) |
+| F7 | Navigasi tab | Pindah Diary, Reports, Explore, Profile | Semua layar tampil | Lulus |
+| F8 | Cari makanan | Diary → pilih waktu makan → cari "tempeh" | Hasil USDA tampil | Lulus |
+| F9 | Catat makanan | Pilih makanan, ubah porsi, simpan | Entri muncul, kalori bertambah | Lulus (TC-06); juga otomatis (Jest K12) |
+| F10 | Validasi porsi | Porsi 0 atau kosong | Tidak bisa disimpan | Lulus |
+| F11 | Edit/hapus entri | Buka entri → ubah porsi atau hapus | Total diperbarui | Lulus |
+| F12 | Catat air | Tambah air di Diary | Total air bertambah | Lulus |
+| F13 | Reports | Pilih periode minggu ini | Ringkasan dan grafik tampil | Lulus (TC-07) |
+| F14 | Profile | Ubah target dan catat berat | Tersimpan, grafik berat diperbarui | Lulus |
+| F15 | Nearby Stops (Nusajalur) | Explore → Nearby Stops → Use my location, radius 3 km | Daftar tempat singgah tampil | Lulus (TC-12) |
+| F16 | Activity Routes (FullyFilled) | Pilih stop → Estimate route | Peta, jarak, durasi, kalori walk/jog/run tampil | Lulus (TC-04: 711 m, medan moderate) |
+| F17 | Data kosong | Radius 1 km di lokasi tanpa stop | Pesan "tidak ada" yang jelas | Lulus (TC-10) |
+| F18 | Izin lokasi ditolak | Tolak izin lokasi | Pesan dan cara mengaktifkan, tidak crash | Lulus (TC-08) |
+| F19 | Tanpa internet | Mode pesawat → buka Explore | Pesan "No connection", tidak crash | Lulus; juga disimulasikan di Jest (I36) |
+| F20 | API mitra mati | Uji saat API mitra tidak tersedia | Pesan layanan tidak tersedia, fitur lain tetap jalan | Lulus (TC-09): pesan dan tombol ulang tampil, fitur lain tetap berjalan |
 
 ## 4. Uji integrasi dengan URL publik
 
@@ -126,7 +152,31 @@ node backend/smoke-diary.mjs https://jensenhuang.stei.fun
 node backend/smoke-explore.mjs https://jensenhuang.stei.fun | tee smoke-explore.log
 ```
 
-Tempel log hasil `smoke-explore.mjs` di sini sebagai bukti pemanggilan API FullyFilled dan Nusajalur.
+Log `smoke-explore.mjs` terhadap https://jensenhuang.stei.fun pada 9 Desember 2026 (waktu UTC), sebagai bukti pemanggilan API FullyFilled dan Nusajalur:
+
+```text
+2026-12-09T12:43:57.500Z POST /api/intakely/explore/activity-routes/estimate -> 401 (911 ms)
+2026-12-09T12:43:57.999Z GET /api/intakely/explore/local-trails -> 401 (496 ms)
+2026-12-09T12:43:58.151Z GET /api/intakely/explore/activity-routes/estimate -> 403 (151 ms)
+2026-12-09T12:44:00.035Z POST /api/collections/users/records -> 200 (1881 ms)
+2026-12-09T12:44:01.674Z POST /api/collections/users/auth-with-password -> 200 (1639 ms)
+2026-12-09T12:44:01.862Z POST /api/intakely/explore/activity-routes/estimate -> 400 (188 ms)
+2026-12-09T12:44:02.062Z POST /api/intakely/explore/activity-routes/estimate -> 400 (200 ms)
+2026-12-09T12:44:02.756Z POST /api/intakely/explore/activity-routes/terrain -> 400 (694 ms)
+2026-12-09T12:44:03.037Z GET /api/intakely/explore/local-trails?min_kcal=300&max_kcal=100 -> 400 (281 ms)
+2026-12-09T12:44:03.206Z GET /api/intakely/explore/local-trails?min_kcal=abc -> 400 (168 ms)
+2026-12-09T12:44:03.352Z POST /api/intakely/explore/local-trails/nearby -> 400 (146 ms)
+2026-12-09T12:44:03.877Z GET /api/intakely/explore/local-trails -> 200 (524 ms)
+2026-12-09T12:44:03.877Z Nusajalur returned 22 trail(s) in Bandung.
+2026-12-09T12:44:06.065Z POST /api/intakely/explore/local-trails/nearby -> 200 (2188 ms)
+2026-12-09T12:44:06.065Z Nusajalur returned 67 stop(s) within 5 km.
+2026-12-09T12:44:06.065Z Estimating a route to stop "Kebun Binatang Bandung".
+2026-12-09T12:44:08.184Z POST /api/intakely/explore/activity-routes/estimate -> 200 (2119 ms)
+2026-12-09T12:44:08.186Z FullyFilled route is 711 m; walking burns about 35 kcal.
+2026-12-09T12:44:10.090Z POST /api/intakely/explore/activity-routes/terrain -> 200 (1904 ms)
+2026-12-09T12:44:10.090Z FullyFilled terrain is moderate.
+Explore auth, validation, Nusajalur trails and stops, and FullyFilled route and terrain passed.
+```
 
 ## 5. Debugging
 
