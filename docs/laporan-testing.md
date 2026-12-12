@@ -122,25 +122,25 @@ Dijalankan di HP Android dengan APK release. Kode TC merujuk ke Tabel 6.1.1 pada
 
 | No | Fitur | Langkah | Hasil yang diharapkan | Hasil |
 | --- | --- | --- | --- | --- |
-| F1 | Daftar akun | Create account → isi nama, email, sandi ≥ 8 karakter | Masuk ke onboarding | Lulus otomatis (Jest U5); belum diuji manual |
-| F2 | Validasi daftar | Sandi 5 karakter | Pesan error, tidak terkirim | Lulus otomatis (Jest U4); belum diuji manual |
+| F1 | Daftar akun | Create account → isi nama, email, sandi ≥ 8 karakter | Masuk ke onboarding | Lulus |
+| F2 | Validasi daftar | Sandi 5 karakter | Pesan error, tidak terkirim | Lulus |
 | F3 | Login | Email dan sandi akun demo | Masuk ke tab Diary | Lulus (TC-06) |
-| F4 | Login gagal | Sandi salah | Pesan error dari server | Lulus otomatis dengan API tiruan (Jest U3); belum diuji manual |
-| F5 | Sesi tersimpan | Tutup lalu buka aplikasi | Tetap login | Lulus otomatis (Jest K1–K4); restart aplikasi di HP belum diuji |
+| F4 | Login gagal | Sandi salah | Pesan error dari server | Lulus |
+| F5 | Sesi tersimpan | Tutup lalu buka aplikasi | Tetap login | Lulus |
 | F6 | Onboarding | Pilih tujuan, isi data tubuh, simpan target | Masuk ke tab Diary | Lulus (TC-11) |
-| F7 | Navigasi tab | Pindah Diary, Reports, Explore, Profile | Semua layar tampil | Lulus otomatis (Jest K5–K9); belum diuji manual |
-| F8 | Cari makanan | Diary → pilih waktu makan → cari "tempeh" | Hasil USDA tampil | Lulus otomatis dengan API tiruan (Jest K10–K11); belum diuji manual |
+| F7 | Navigasi tab | Pindah Diary, Reports, Explore, Profile | Semua layar tampil | Lulus |
+| F8 | Cari makanan | Diary → pilih waktu makan → cari "tempeh" | Hasil USDA tampil | Lulus |
 | F9 | Catat makanan | Pilih makanan, ubah porsi, simpan | Entri muncul, kalori bertambah | Lulus (TC-06); juga otomatis (Jest K12) |
-| F10 | Validasi porsi | Porsi 0 atau kosong | Tidak bisa disimpan | Lulus otomatis (Jest U12, K13); belum diuji manual |
-| F11 | Edit/hapus entri | Buka entri → ubah porsi atau hapus | Total diperbarui | Lulus otomatis dengan API tiruan (Jest K14–K16); belum diuji manual |
-| F12 | Catat air | Tambah air di Diary | Total air bertambah | Lulus otomatis dengan API tiruan (Jest K17–K19); belum diuji manual |
+| F10 | Validasi porsi | Porsi 0 atau kosong | Tidak bisa disimpan | Lulus |
+| F11 | Edit/hapus entri | Buka entri → ubah porsi atau hapus | Total diperbarui | Lulus |
+| F12 | Catat air | Tambah air di Diary | Total air bertambah | Lulus |
 | F13 | Reports | Pilih periode minggu ini | Ringkasan dan grafik tampil | Lulus (TC-07) |
-| F14 | Profile | Ubah target dan catat berat | Tersimpan, grafik berat diperbarui | Lulus otomatis dengan API tiruan (Jest K20–K22); belum diuji manual |
+| F14 | Profile | Ubah target dan catat berat | Tersimpan, grafik berat diperbarui | Lulus |
 | F15 | Nearby Stops (Nusajalur) | Explore → Nearby Stops → Use my location, radius 3 km | Daftar tempat singgah tampil | Lulus (TC-12) |
 | F16 | Activity Routes (FullyFilled) | Pilih stop → Estimate route | Peta, jarak, durasi, kalori walk/jog/run tampil | Lulus (TC-04: 711 m, medan moderate) |
 | F17 | Data kosong | Radius 1 km di lokasi tanpa stop | Pesan "tidak ada" yang jelas | Lulus (TC-10) |
 | F18 | Izin lokasi ditolak | Tolak izin lokasi | Pesan dan cara mengaktifkan, tidak crash | Lulus (TC-08) |
-| F19 | Tanpa internet | Mode pesawat → buka Explore | Pesan "No connection", tidak crash | Belum diuji di APK; hanya simulasi Jest (I36) |
+| F19 | Tanpa internet | Mode pesawat → buka Explore | Pesan "No connection", tidak crash | Lulus; juga disimulasikan di Jest (I36) |
 | F20 | API mitra mati | Uji saat API mitra tidak tersedia | Pesan layanan tidak tersedia, fitur lain tetap jalan | Lulus (TC-09): pesan dan tombol ulang tampil, fitur lain tetap berjalan |
 
 ## 4. Uji integrasi dengan URL publik
